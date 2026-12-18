@@ -25,25 +25,23 @@ void condvar_wait(CondVar *cond, Mutex *mutex);
 void condvar_signal(CondVar *cond);
 void condvar_broadcast(CondVar *cond);
 
-/* protótipos existentes  */
-
-#define URBAN_CONCAT_(a, b) a##b
-#define URBAN_CONCAT(a, b) URBAN_CONCAT_(a, b)
-
 /*
  * LOCK (mutex) { ... }
  * Trava o mutex, executa o bloco uma única vez e destrava.
  */
-#define LOCK(mutex) URBAN_LOCK_IMPL(mutex, __LINE__)
+#define LOCK(mutex) LOCK_IMPL_(mutex, __LINE__)
 
-#define URBAN_LOCK_IMPL(mutex, id)                                             \
-  for (Mutex * URBAN_CONCAT(urban_lock_m_,                                     \
-                            id) = (mutex),                                     \
-                            *URBAN_CONCAT(urban_lock_f_, id) =                 \
-                                (mutex_lock(URBAN_CONCAT(urban_lock_m_, id)),  \
-                                 URBAN_CONCAT(urban_lock_m_, id));             \
-       URBAN_CONCAT(urban_lock_f_, id);                                        \
-       mutex_unlock(URBAN_CONCAT(urban_lock_m_, id)),                          \
-                            URBAN_CONCAT(urban_lock_f_, id) = NULL)
+/* protótipos */
 
-#endif //URBAN_TRAFFIC_THREAD_H
+#define CONCAT_IMPL_(a, b) a##b
+#define CONCAT_(a, b) CONCAT_IMPL_(a, b)
+
+#define MUTEX_VAR_(id) CONCAT_(lock_mutex__, id)
+#define FLAG_VAR_(id)  CONCAT_(lock_flag__, id)
+
+#define LOCK_IMPL_(mutex, id)                                                  \
+  for (Mutex *MUTEX_VAR_(id)  = (mutex),                                       \
+                *FLAG_VAR_(id) = (mutex_lock(MUTEX_VAR_(id)), MUTEX_VAR_(id)); \
+        FLAG_VAR_(id); mutex_unlock(MUTEX_VAR_(id)), FLAG_VAR_(id) = NULL)
+
+#endif // URBAN_TRAFFIC_THREAD_H
