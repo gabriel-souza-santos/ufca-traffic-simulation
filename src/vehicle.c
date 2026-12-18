@@ -9,7 +9,6 @@
  * @date 2026-06-25
  */
 
-#include <pthread.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -17,17 +16,24 @@
 #include "clock.h"
 #include "debug.h"
 #include "map.h"
-#include "vehicle.h"
-
 #include "traffic_light.h"
+#include "vehicle.h"
+#include "thread.h"
 
 /**
  * @internal
  * @brief Usada para manter rastreio e garantir controle de prioridade da ambulância.
  */
-Coord g_priority_coord = NULL_COORD;
-pthread_mutex_t g_priority_mutex = PTHREAD_MUTEX_INITIALIZER;
-bool g_was_destroyed = false;
+
+struct {
+    Coord priority_coord;
+    Mutex *priority_mutex;
+    bool was_destroyed;
+} global = {
+    .priority_coord = NULL_COORD,
+    .priority_mutex = NULL,
+    .was_destroyed = false
+};
 
 /**
  * @internal
@@ -235,25 +241,25 @@ void set_priority_coord(Vehicle *ambulance) {
         return;
     }
 
-    TRY(pthread_mutex_lock(&g_priority_mutex));
-    {
-        g_priority_coord = NULL_COORD;
-        switch (ambulance->direction) {
-            case DIRECTION_LEFT:
-            case DIRECTION_RIGHT:
-                g_priority_coord.y = ambulance->position.y;
-                break;
+    mutex_lock(global.priority_mutex);
 
-            case DIRECTION_UP:
-            case DIRECTION_DOWN:
-                g_priority_coord.x = ambulance->position.x;
-                break;
+    global.priority_coord = NULL_COORD;
+    switch (ambulance->direction) {
+        case DIRECTION_LEFT:
+        case DIRECTION_RIGHT:
+            global.priority_coord.y = ambulance->position.y;
+            break;
 
-            default:
-                break;
-        }
+        case DIRECTION_UP:
+        case DIRECTION_DOWN:
+            global.priority_coord.x = ambulance->position.x;
+            break;
+
+        default:
+            break;
     }
-    TRY(pthread_mutex_unlock(&g_priority_mutex));
+
+    mutex_unlock(global.priority_mutex);
 }
 
 /*
@@ -330,6 +336,10 @@ Vehicle *vehicle_new(Map *map, const int id) {
         return NULL;
     }
 
+    if (!global.priority_mutex) {
+        global.priority_mutex = mutex_new();
+    }
+
     return vehicle;
 }
 
@@ -343,8 +353,8 @@ void vehicle_destroy(Vehicle *vehicle) {
         return;
     }
 
-    if (vehicle->type == AMBULANCE) {
-        TRY(pthread_mutex_destroy(&g_priority_mutex));
+    if (global.priority_mutex) {
+        mutex_destroy(global.priority_mutex);
     }
 
     free(vehicle);
@@ -463,11 +473,10 @@ void *vehicle_update(void *vehicle_args) {
 
 Coord vehicle_get_priority_coord(void) {
     Coord priority;
-    TRY(pthread_mutex_lock(&g_priority_mutex));
-    {
-        priority = g_priority_coord;
+    LOCK (global.priority_mutex) {
+        priority = global.priority_coord;
     }
-    TRY(pthread_mutex_unlock(&g_priority_mutex));
+
     return priority;
 }
 

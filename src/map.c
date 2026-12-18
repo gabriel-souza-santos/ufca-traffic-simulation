@@ -7,7 +7,7 @@
  */
 
 #include <stdio.h>
-#include <pthread.h>
+#include "thread.h"
 #include "map.h"
 #include "debug.h"
 
@@ -39,7 +39,7 @@ typedef struct {
  */
 struct Map {
     // TODO: Remover trava global, implementada momentaneamente para acelerar o desenvolvimento
-    pthread_mutex_t mutex;  /**< Mutex global. */
+    Mutex *mutex;  /**< Mutex global. */
     Tile *tiles;            /**< Array unidimensional de células. */
     size_t width;           /**< Largura do mapa. */
     size_t height;          /**< Altura do mapa. */
@@ -267,7 +267,8 @@ Map *map_new(const char *file_path) {
     map->width = width;
     map->height = height;
 
-    if (pthread_mutex_init(&map->mutex, NULL) != 0) {
+    map->mutex = mutex_new();
+    if (!map->mutex) {
         LOG("Error: failed to initialize 'map->mutex'.");
         free(map);
         fclose(file);
@@ -313,7 +314,7 @@ void map_destroy(Map *map) {
         return;
     }
 
-    TRY(pthread_mutex_destroy(&map->mutex));
+    mutex_destroy(map->mutex);
     free(map->tiles);
     free(map);
 }
@@ -422,12 +423,10 @@ bool map_is_occupied(Map *map, const Coord position) {
     }
 
     bool is_occupied;
-    TRY(pthread_mutex_lock(&map->mutex));
-    {
+    LOCK (map->mutex) {
         const Tile *tile = tile_at(map, position);
         is_occupied = tile->is_occupied || tile->type == TILE_BLOCKED;
     }
-    TRY(pthread_mutex_unlock(&map->mutex));
 
     return is_occupied;
 }
@@ -462,18 +461,16 @@ bool map_transfer_occupant(Map *map, const Coord from, const Coord to) {
     }
 
     bool has_moved = false;
-    TRY(pthread_mutex_lock(&map->mutex));
+    LOCK (map->mutex) {
+        Tile *origin      = tile_at(map, from);
+        Tile *destination = tile_at(map, to);
 
-    Tile *origin = tile_at(map, from);
-    Tile *destination = tile_at(map, to);
-
-    if (destination->type != TILE_BLOCKED && !destination->is_occupied) {
-        origin->is_occupied = false;
-        destination->is_occupied = true;
-        has_moved = true;
+        if (destination->type != TILE_BLOCKED && !destination->is_occupied) {
+            origin->is_occupied      = false;
+            destination->is_occupied = true;
+            has_moved                = true;
+        }
     }
-
-    TRY(pthread_mutex_unlock(&map->mutex));
     return has_moved;
 }
 
@@ -497,9 +494,8 @@ Coord map_reserve_spawn_point(Map *map) {
         return NULL_COORD;
     }
 
-    TRY(pthread_mutex_lock(&map->mutex));
+    mutex_lock(map->mutex);
     Coord spawn_point;
-
 
     for (size_t y = 2; y < map->height; y++) {
         for (size_t x = 0; x < map->width; x++) {
@@ -510,13 +506,13 @@ Coord map_reserve_spawn_point(Map *map) {
             if (is_valid_road(tile->type) && !tile->is_occupied) {
                 tile->is_occupied = true;
 
-                TRY(pthread_mutex_unlock(&map->mutex));
+                mutex_unlock(map->mutex);
                 return spawn_point;
             }
         }
     }
 
-    TRY(pthread_mutex_unlock(&map->mutex));
+    mutex_unlock(map->mutex);
     LOG("Warning: failed to found an available spawn point coordinate.");
     return NULL_COORD;
 }

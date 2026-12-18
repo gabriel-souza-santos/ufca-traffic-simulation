@@ -7,10 +7,9 @@
 #include <ctype.h>
 #include <stdio.h>
 #include <time.h>
-#include <pthread.h>
 
+#include "thread.h"
 #include "simulation.h"
-
 #include "analyser.h"
 #include "render.h"
 #include "map.h"
@@ -46,11 +45,11 @@ struct Simulation {
     TrafficLight *traffic_light;
     Vehicle *vehicles[VEHICLE_COUNT];
 
-    pthread_t thread_analyser;
-    pthread_t thread_clock;
-    pthread_t thread_render;
-    pthread_t thread_traffic_light;
-    pthread_t thread_vehicles[VEHICLE_COUNT];
+    Thread *thread_analyser;
+    Thread *thread_clock;
+    Thread *thread_render;
+    Thread *thread_traffic_light;
+    Thread *thread_vehicles[VEHICLE_COUNT];
 };
 
 /* ============================================================================
@@ -234,6 +233,15 @@ Simulation *simulation_new(void) {
 
     simulation->traffic_light = traffic_light_new(simulation->map, 8, intersections);
 
+    simulation->thread_analyser = thread_new();
+    simulation->thread_clock = thread_new();
+    simulation->thread_render = thread_new();
+    simulation->thread_traffic_light = thread_new();
+    
+    for (int i = 0; i < VEHICLE_COUNT; i++) {
+        simulation->thread_vehicles[i] = thread_new();
+    }
+
     return simulation;
 }
 
@@ -288,24 +296,24 @@ void simulation_run(Simulation *simulation) {
     system("clear");
 
     /* Disparo das Threads de Controle */
-    TRY(pthread_create(&simulation->thread_clock, NULL, clock_update, &clock_args));
-    TRY(pthread_create(&simulation->thread_traffic_light, NULL, traffic_light_update, &traffic_light_args));
-    TRY(pthread_create(&simulation->thread_analyser, NULL, analyser_update, &analyser_args));
-    TRY(pthread_create(&simulation->thread_render, NULL, render_update, &render_args));
+    thread_start(simulation->thread_clock, clock_update, &clock_args);
+    thread_start(simulation->thread_traffic_light, traffic_light_update, &traffic_light_args);
+    thread_start(simulation->thread_analyser, analyser_update, &analyser_args);
+    thread_start(simulation->thread_render, render_update, &render_args);
 
     /* Disparo das Threads dos Veículos */
     for (int i = 0; i < VEHICLE_COUNT; i++) {
-        TRY(pthread_create(&simulation->thread_vehicles[i], NULL, vehicle_update, &vehicle_args[i]));
+        thread_start(simulation->thread_vehicles[i], vehicle_update, &vehicle_args[i]);
     }
 
     /* Sincronização Final */
-    TRY(pthread_join(simulation->thread_clock, NULL));
-    TRY(pthread_join(simulation->thread_analyser, NULL));
-    TRY(pthread_join(simulation->thread_traffic_light, NULL));
-    TRY(pthread_join(simulation->thread_render, NULL));
+    thread_join(simulation->thread_clock, NULL);
+    thread_join(simulation->thread_analyser, NULL);
+    thread_join(simulation->thread_traffic_light, NULL);
+    thread_join(simulation->thread_render, NULL);
 
     for (int i = 0; i < VEHICLE_COUNT; i++) {
-        TRY(pthread_join(simulation->thread_vehicles[i], NULL));
+        thread_join(simulation->thread_vehicles[i], NULL);
     }
 }
 
