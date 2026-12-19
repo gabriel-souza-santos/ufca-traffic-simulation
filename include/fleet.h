@@ -83,7 +83,7 @@ typedef struct {
  * @return A frota, ou NULL se algum parâmetro for inválido, faltar memória
  *         ou algum veículo não puder ser criado.
  */
-Fleet *fleet_new(const FleetDeps *deps, size_t vehicle_count);
+Fleet *fleet_create(const FleetDeps *deps, size_t vehicle_count);
 
 /**
  * @brief Cria e inicia uma thread por veículo.

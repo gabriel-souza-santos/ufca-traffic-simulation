@@ -66,7 +66,7 @@ typedef struct {
  * @param tile_height Altura de cada célula em linhas.
  * @return Ponteiro para a nova instância, ou NULL em caso de falha.
  */
-Renderer *renderer_new(const Map *map, size_t tile_width, size_t tile_height);
+Renderer *renderer_create(const Map *map, size_t tile_width, size_t tile_height);
 
 /**
  * @brief Destrói a instância do renderizador e libera todos os recursos
@@ -86,7 +86,7 @@ void renderer_destroy(Renderer *renderer);
  * @note A thread bloqueia sem busy-waiting entre ticks, sincronizada
  *       via @c clock_signal.
  * @note Cells sem asset carregado são renderizadas como blocos de espaços
- *       em branco com as dimensões configuradas em @c renderer_new.
+ *       em branco com as dimensões configuradas em @c renderer_create.
  *
  * @param renderer_args Ponteiro para @c RendererArgs, passado como @c void* pela
  *             API Pthreads.
@@ -98,7 +98,7 @@ void *renderer_update(void *renderer_args);
  * @brief Carrega um asset de célula do mapa a partir de um arquivo de texto.
  *
  * O arquivo deve conter um bloco de texto com exatamente as dimensões
- * configuradas em @c renderer_new (@c tile_width × @c tile_height caracteres
+ * configuradas em @c renderer_create (@c tile_width × @c tile_height caracteres
  * por linha). O asset é associado ao @p type informado e será utilizado
  * sempre que uma célula desse tipo for renderizada.
  *
@@ -116,7 +116,7 @@ void renderer_load_tile_asset(Renderer *renderer,
  * @brief Carrega um asset de veículo a partir de um arquivo de texto.
  *
  * O arquivo deve conter um bloco de texto com exatamente as dimensões
- * configuradas em @c renderer_new. O asset é associado à combinação
+ * configuradas em @c renderer_create. O asset é associado à combinação
  * (@p type, @p direction), permitindo que um mesmo tipo de veículo tenha
  * representações visuais distintas por direção de movimento.
  *
@@ -140,7 +140,7 @@ void renderer_load_vehicle_asset(Renderer *renderer,
  * arquivo para tiles que compartilham a mesma representação visual.
  *
  * O arquivo deve conter um bloco de texto com exatamente as dimensões
- * configuradas em @c renderer_new. Tipos sem asset carregado são
+ * configuradas em @c renderer_create. Tipos sem asset carregado são
  * renderizados como blocos de espaços em branco.
  *
  * @param renderer  Ponteiro para a instância do renderizador.

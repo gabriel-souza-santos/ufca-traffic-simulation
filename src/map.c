@@ -229,7 +229,7 @@ static void fill_tiles(const Map *map, FILE *file) {
  * @warning Falhas em qualquer etapa de alocação resultam em cleanup
  *          manual e retorno de NULL.
  */
-Map *map_new(const char *file_path) {
+Map *map_create(const char *file_path) {
     if (!file_path) {
         LOG("Error: file path not provided.");
         return NULL;
@@ -268,7 +268,7 @@ Map *map_new(const char *file_path) {
     map->width = width;
     map->height = height;
 
-    map->mutex = mutex_new();
+    map->mutex = mutex_create();
     if (!map->mutex) {
         LOG("Error: failed to initialize 'map->mutex'.");
         free(map);

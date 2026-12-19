@@ -80,7 +80,7 @@ typedef struct Map Map;
  * @param file_path Caminho do arquivo de texto contendo a disposição da malha viária.
  * @return Ponteiro para a instância do mapa criado, ou `NULL` em caso de falha de leitura.
  */
-Map *map_new(const char *file_path);
+Map *map_create(const char *file_path);
 
 
 /**

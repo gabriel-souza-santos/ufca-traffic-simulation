@@ -43,7 +43,7 @@ struct Clock {
  * @c pthread_*_init, encerrando o programa (via @c TRY) em caso de
  * falha de alocação ou inicialização.
  */
-Clock *clock_new(const size_t total_workers, const size_t total_ticks) {
+Clock *clock_create(const size_t total_workers, const size_t total_ticks) {
     if (total_workers == 0) {
         LOG("Error: parameter 'total_workers' cannot be zero.");
         return NULL;
@@ -61,14 +61,14 @@ Clock *clock_new(const size_t total_workers, const size_t total_ticks) {
         return NULL;
     }
 
-    clock->mutex = mutex_new();
+    clock->mutex = mutex_create();
     if (!clock->mutex) {
         LOG("Error: failed to create mutex for 'clock'.");
         free(clock);
         return NULL;
     }
 
-    clock->cond_clock = condvar_new();
+    clock->cond_clock = condvar_create();
     if (!clock->cond_clock) {
         LOG("Error: failed to create condvar for 'clock'.");
         mutex_destroy(clock->mutex);
@@ -76,7 +76,7 @@ Clock *clock_new(const size_t total_workers, const size_t total_ticks) {
         return NULL;
     }
 
-    clock->cond_workers = condvar_new();
+    clock->cond_workers = condvar_create();
     if (!clock->cond_workers) {
         LOG("Error: failed to create condvar for 'clock'.");
         condvar_destroy(clock->cond_clock);

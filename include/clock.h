@@ -55,7 +55,7 @@ typedef struct {
  *
  * @return Um ponteiro para a estrutura recém-criada.
  */
-Clock *clock_new(size_t total_workers, size_t total_ticks);
+Clock *clock_create(size_t total_workers, size_t total_ticks);
 
 
 /**
@@ -93,7 +93,7 @@ void *clock_update(void *clock_args);
  *
  * * Exemplo de uso:
  * @code{.c}
- * Clock *clock = clock_new();
+ * Clock *clock = clock_create();
  *
  * // ... dentro da thread  ...
  * clock_signal(clock, clock_get_tick(clock)); // Dorme até o tick mudar

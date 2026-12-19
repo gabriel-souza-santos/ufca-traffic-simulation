@@ -130,7 +130,7 @@ static void publish_state(const Signals *signals);
  * @retval NULL Falha na alocação de memória.
  * @retval Signals* Ponteiro para o controlador inicializado.
  */
-Signals *signals_new(const Map *map, const int num, Intersection *intersections) {
+Signals *signals_create(const Map *map, const int num, Intersection *intersections) {
     if (!intersections) {
         LOG("Error: parameter 'intersections' cannot be NULL.");
         return NULL;
@@ -179,7 +179,7 @@ Signals *signals_new(const Map *map, const int num, Intersection *intersections)
      * semáforos e pelas threads dos veículos. O mutex garante exclusão
      * mútua durante essas operações.
      */
-    signals->mutex = mutex_new();
+    signals->mutex = mutex_create();
     if (!signals->mutex) {
         free(signals);
         return NULL;

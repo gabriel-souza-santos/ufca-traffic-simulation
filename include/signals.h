@@ -115,7 +115,7 @@ typedef struct {
  *                      controladas por este semáforo.
  * @return Ponteiro para a nova instância, ou NULL em caso de falha.
  */
-Signals *signals_new(const Map *map, int num, Intersection *intersections);
+Signals *signals_create(const Map *map, int num, Intersection *intersections);
 
 /**
  * @brief Destrói a instância do semáforo e libera todos os recursos

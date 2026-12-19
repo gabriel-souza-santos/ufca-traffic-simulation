@@ -182,7 +182,7 @@ static bool is_overtaking(const Map *map, const Vehicle *vehicle, const MapCoord
  * ============================================================================
  */
 
-Vehicle *vehicle_new(Map *map, const int id) {
+Vehicle *vehicle_create(Map *map, const int id) {
     Vehicle *vehicle = malloc(sizeof(Vehicle));
     if (!vehicle) {
         LOG("Error: failed to allocate memory for 'vehicle'");

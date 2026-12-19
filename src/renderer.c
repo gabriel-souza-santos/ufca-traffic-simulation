@@ -234,7 +234,7 @@ static const uint8_t *renderer_get_vehicle_asset(const Renderer *renderer, const
  * API Pública
  * ============================================================================ */
 
-Renderer *renderer_new(const Map *map, const size_t tile_width, const size_t tile_height) {
+Renderer *renderer_create(const Map *map, const size_t tile_width, const size_t tile_height) {
     if (!tile_width || !tile_height) return NULL;
 
     Renderer *renderer = malloc(sizeof(Renderer));

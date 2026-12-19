@@ -61,7 +61,7 @@ typedef struct {
  *
  * @return Ponteiro para a nova instância, ou NULL em caso de falha.
  */
-Analyzer *analyzer_new(void);
+Analyzer *analyzer_create(void);
 
 /**
  * @brief Destrói o analisador e libera seus recursos.

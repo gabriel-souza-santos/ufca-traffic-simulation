@@ -106,7 +106,7 @@ static void load_vehicle_assets(Renderer *renderer, VehicleType type, const char
  * API Pública
  * ============================================================================ */
 
-Simulation *simulation_new(void) {
+Simulation *simulation_create(void) {
     srand(time(NULL));
     DEBUG_INIT("out/debug.log");
 
@@ -128,10 +128,10 @@ Simulation *simulation_new(void) {
     const size_t tile_height = (render_mode == 'A') ? 4  : 1;
     const size_t total_workers = VEHICLE_COUNT + 3; /* analyzer, renderer, signals */
 
-    simulation->analyzer = analyzer_new();
-    simulation->clock = clock_new(total_workers, total_ticks);
-    simulation->map = map_new(PATH_MAP_DATA);
-    simulation->renderer = renderer_new(simulation->map, tile_width, tile_height);
+    simulation->analyzer = analyzer_create();
+    simulation->clock = clock_create(total_workers, total_ticks);
+    simulation->map = map_create(PATH_MAP_DATA);
+    simulation->renderer = renderer_create(simulation->map, tile_width, tile_height);
 
     const TileType roads[9] = {
         TILE_ROAD_UP, TILE_ROAD_DOWN, TILE_ROAD_LEFT, TILE_ROAD_RIGHT,
@@ -228,7 +228,7 @@ Simulation *simulation_new(void) {
         },
     };
 
-    simulation->signals = signals_new(simulation->map, 8, intersections);
+    simulation->signals = signals_create(simulation->map, 8, intersections);
 
      const FleetDeps deps = {
         .analyzer = simulation->analyzer,
@@ -236,12 +236,12 @@ Simulation *simulation_new(void) {
         .map = simulation->map,
         .signals = simulation->signals
     };
-    simulation->fleet = fleet_new(&deps, VEHICLE_COUNT);
+    simulation->fleet = fleet_create(&deps, VEHICLE_COUNT);
 
-    simulation->thread_analyzer = thread_new();
-    simulation->thread_clock = thread_new();
-    simulation->thread_renderer = thread_new();
-    simulation->thread_signals = thread_new();
+    simulation->thread_analyzer = thread_create();
+    simulation->thread_clock = thread_create();
+    simulation->thread_renderer = thread_create();
+    simulation->thread_signals = thread_create();
 
     return simulation;
 }

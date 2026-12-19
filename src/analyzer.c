@@ -46,7 +46,7 @@ struct Analyzer {
     int active_request;
 };
 
-Analyzer *analyzer_new(void) {
+Analyzer *analyzer_create(void) {
     Analyzer *analyzer = malloc(sizeof(Analyzer));
     if (!analyzer) {
         LOG("Error: failed to allocate memory for 'analyzer'.");
@@ -54,14 +54,14 @@ Analyzer *analyzer_new(void) {
     }
 
     for (int i = 0; i < VEHICLE_COUNT; i++) {
-        analyzer->slot_mutex[i] = mutex_new();
+        analyzer->slot_mutex[i] = mutex_create();
         if (!analyzer->slot_mutex[i]) {
             LOG("Error: failed to create mutex for slot %d.", i);
             analyzer_destroy(analyzer);
             return NULL;
         }
 
-        analyzer->slot_cond[i] = condvar_new();
+        analyzer->slot_cond[i] = condvar_create();
         if (!analyzer->slot_cond[i]) {
             LOG("Error: failed to create condvar for slot %d.", i);
             analyzer_destroy(analyzer);
@@ -72,14 +72,14 @@ Analyzer *analyzer_new(void) {
         analyzer->requests[1][i] = (MovementRequest){.status = REQUEST_EMPTY};
     }
 
-    analyzer->analyzer_mutex = mutex_new();
+    analyzer->analyzer_mutex = mutex_create();
     if (!analyzer->analyzer_mutex) {
         LOG("Error: failed to create analyzer mutex.");
         analyzer_destroy(analyzer);
         return NULL;
     }
 
-    analyzer->analyzer_cond = condvar_new();
+    analyzer->analyzer_cond = condvar_create();
     if (!analyzer->analyzer_cond) {
         LOG("Error: failed to create analyzer condvar.");
         analyzer_destroy(analyzer);

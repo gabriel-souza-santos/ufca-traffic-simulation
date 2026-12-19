@@ -139,9 +139,9 @@ static void *fleet_vehicle_thread(void *arg) {
  * ============================================================================
  */
 
-Fleet *fleet_new(const FleetDeps *deps, const size_t vehicle_count) {
+Fleet *fleet_create(const FleetDeps *deps, const size_t vehicle_count) {
     if (!deps || vehicle_count == 0) {
-        LOG("Error: invalid arguments for 'fleet_new'.");
+        LOG("Error: invalid arguments for 'fleet_create'.");
         return NULL;
     }
 
@@ -161,7 +161,7 @@ Fleet *fleet_new(const FleetDeps *deps, const size_t vehicle_count) {
     fleet->vehicles = calloc(vehicle_count, sizeof *fleet->vehicles);
     fleet->contexts = calloc(vehicle_count, sizeof *fleet->contexts);
     fleet->threads  = calloc(vehicle_count, sizeof *fleet->threads);
-    fleet->mutex    = mutex_new();
+    fleet->mutex    = mutex_create();
 
     if (!fleet->vehicles || !fleet->contexts || !fleet->threads || !fleet->mutex) {
         LOG("Error: failed to allocate resources for 'fleet'.");
@@ -170,7 +170,7 @@ Fleet *fleet_new(const FleetDeps *deps, const size_t vehicle_count) {
     }
 
     for (size_t i = 0; i < vehicle_count; i++) {
-        Vehicle *vehicle = vehicle_new(deps->map, (int)i);
+        Vehicle *vehicle = vehicle_create(deps->map, (int)i);
         if (!vehicle) {
             LOG("Error: failed to create vehicle %zu.", i);
             fleet_destroy(fleet);
@@ -199,7 +199,7 @@ bool fleet_start(Fleet *fleet) {
     // Cria todos os objetos Thread antes de iniciar qualquer um, para que uma
     // falha não deixe veículos rodando sem os demais (o relógio os esperaria).
     for (size_t i = 0; i < fleet->count; i++) {
-        fleet->threads[i] = thread_new();
+        fleet->threads[i] = thread_create();
 
         if (!fleet->threads[i]) {
             LOG("Error: failed to create thread for vehicle %zu.", i);
