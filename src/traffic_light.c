@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "fleet.h"
 #include "thread.h"
 #include "traffic_light.h"
 #include "clock.h"
@@ -359,8 +360,15 @@ void *traffic_light_update(void *traffic_light_args) {
         return NULL;
     }
 
+    if (!args->fleet) {
+        LOG("Error: thread argument 'fleet' cannot be NULL.");
+        return NULL;
+    }
+
+
     TrafficLight *traffic_light = args->traffic_light;
     Clock *clock = args->clock;
+    Fleet *fleet = args->fleet;
 
     const size_t total_ticks = clock_get_total_ticks(clock);
     for (size_t t = 0; t < total_ticks; t++) {
@@ -368,7 +376,7 @@ void *traffic_light_update(void *traffic_light_args) {
 
         LOCK (traffic_light->mutex) {
             // Captura a coordenada de prioridade ativa da ambulância
-            const Coord priority = vehicle_get_priority_coord();
+            const Coord priority = fleet_get_priority_coord(fleet);
 
             // Passa a coordenada capturada para a atualização de alvos
             update_targets(traffic_light, priority);
