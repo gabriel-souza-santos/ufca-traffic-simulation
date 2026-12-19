@@ -6,9 +6,9 @@
  */
 
 #include <stddef.h>
-#include <pthread.h>
 #include <time.h>
 
+#include "thread.h"
 #include "clock.h"
 #include "debug.h"
 #include "analyser.h"
@@ -29,9 +29,9 @@ struct Clock {
     size_t total_ticks;         /**< Quantidade total de ticks da simulação. */
     size_t completed_count;     /**< Quantidade de trabalhadores que já sinalizaram conclusão do tick atual. */
     size_t total_workers;       /**< Quantidade total de trabalhadores. */
-    pthread_mutex_t mutex;      /**< Protege current_tick e completed_count. */
-    pthread_cond_t cond_clock;  /**< Sinalizada pelo último trabalhadores a concluir o tick; acorda a thread do relógio. */
-    pthread_cond_t cond_workers;/**< Broadcast pela thread do relógio ao avançar o tick; acorda todos os trabalhadores. */
+    Mutex *mutex;               /**< Protege current_tick e completed_count. */
+    CondVar *cond_clock;          /**< Sinalizada pelo último trabalhadores a concluir o tick; acorda a thread do relógio. */
+    CondVar *cond_workers;        /**< Broadcast pela thread do relógio ao avançar o tick; acorda todos os trabalhadores. */
 };
 
 
@@ -61,9 +61,29 @@ Clock *clock_new(const size_t total_workers, const size_t total_ticks) {
         return NULL;
     }
 
-    TRY(pthread_mutex_init(&clock->mutex, NULL));
-    TRY(pthread_cond_init(&clock->cond_clock, NULL));
-    TRY(pthread_cond_init(&clock->cond_workers, NULL));
+    clock->mutex = mutex_new();
+    if (!clock->mutex) {
+        LOG("Error: failed to create mutex for 'clock'.");
+        free(clock);
+        return NULL;
+    }
+
+    clock->cond_clock = condvar_new();
+    if (!clock->cond_clock) {
+        LOG("Error: failed to create condvar for 'clock'.");
+        mutex_destroy(clock->mutex);
+        free(clock);
+        return NULL;
+    }
+
+    clock->cond_workers = condvar_new();
+    if (!clock->cond_workers) {
+        LOG("Error: failed to create condvar for 'clock'.");
+        condvar_destroy(clock->cond_clock);
+        mutex_destroy(clock->mutex);
+        free(clock);
+        return NULL;
+    }
 
     clock->total_ticks = total_ticks;
     clock->total_workers = total_workers;
@@ -87,9 +107,9 @@ void clock_destroy(Clock *clock) {
         return;
     }
 
-    TRY(pthread_mutex_destroy(&clock->mutex));
-    TRY(pthread_cond_destroy(&clock->cond_clock));
-    TRY(pthread_cond_destroy(&clock->cond_workers));
+    mutex_destroy(clock->mutex);
+    condvar_destroy(clock->cond_clock);
+    condvar_destroy(clock->cond_workers);
     free(clock);
 }
 
@@ -163,10 +183,9 @@ void *clock_update(void *clock_args) {
     TrafficLight *traffic_light = args->traffic_light;
 
     for (size_t t = 0; t < clock->total_ticks; t++) {
-        TRY(pthread_mutex_lock(&clock->mutex));
-        {
+        LOCK (clock->mutex) {
             while (clock->completed_count < clock->total_workers) {
-                TRY(pthread_cond_wait(&clock->cond_clock, &clock->mutex));
+                condvar_wait(clock->cond_clock, clock->mutex);
             }
 
             analyser_swap_buffers(analyser);
@@ -174,9 +193,8 @@ void *clock_update(void *clock_args) {
             clock->completed_count = 0;
             clock->current_tick++;
 
-            TRY(pthread_cond_broadcast(&clock->cond_workers));
+            condvar_broadcast(clock->cond_workers);
         }
-        TRY(pthread_mutex_unlock(&clock->mutex));
 
         struct timespec sleep_time = {
             .tv_sec = 0,
@@ -204,8 +222,7 @@ void clock_signal(Clock *clock, const size_t tick) {
         return;
     }
 
-    TRY(pthread_mutex_lock(&clock->mutex));
-    {
+    LOCK (clock->mutex) {
         clock->completed_count++;
 
         LOG_IF(clock->completed_count > clock->total_workers,
@@ -215,12 +232,11 @@ void clock_signal(Clock *clock, const size_t tick) {
 
 
         if (clock->completed_count == clock->total_workers) {
-            TRY(pthread_cond_signal(&clock->cond_clock));
+            condvar_signal(clock->cond_clock);
         }
 
         while (clock->current_tick == tick) {
-            TRY(pthread_cond_wait(&clock->cond_workers, &clock->mutex));
+            condvar_wait(clock->cond_workers, clock->mutex);
         }
     }
-    TRY(pthread_mutex_unlock(&clock->mutex));
 }

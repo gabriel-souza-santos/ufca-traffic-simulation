@@ -11,8 +11,8 @@
 
 #include <stdlib.h>
 #include <string.h>
-#include <pthread.h>
 
+#include "thread.h"
 #include "analyser.h"
 #include "clock.h"
 #include "debug.h"
@@ -36,11 +36,11 @@
 struct Analyser {
     MovementRequest requests[2][VEHICLE_COUNT];
 
-    pthread_mutex_t slot_mutex[VEHICLE_COUNT];
-    pthread_cond_t slot_cond[VEHICLE_COUNT];
+    Mutex *slot_mutex[VEHICLE_COUNT];
+    CondVar *slot_cond[VEHICLE_COUNT];
 
-    pthread_mutex_t analyser_mutex;
-    pthread_cond_t analyser_cond;
+    Mutex *analyser_mutex;
+    CondVar *analyser_cond;
 
     size_t pending_count;
     int active_request;
@@ -54,15 +54,37 @@ Analyser *analyser_new(void) {
     }
 
     for (int i = 0; i < VEHICLE_COUNT; i++) {
-        TRY(pthread_mutex_init(&analyser->slot_mutex[i], NULL));
-        TRY(pthread_cond_init(&analyser->slot_cond[i], NULL));
+        analyser->slot_mutex[i] = mutex_new();
+        if (!analyser->slot_mutex[i]) {
+            LOG("Error: failed to create mutex for slot %d.", i);
+            analyser_destroy(analyser);
+            return NULL;
+        }
+
+        analyser->slot_cond[i] = condvar_new();
+        if (!analyser->slot_cond[i]) {
+            LOG("Error: failed to create condvar for slot %d.", i);
+            analyser_destroy(analyser);
+            return NULL;
+        }
 
         analyser->requests[0][i] = (MovementRequest){.status = REQUEST_EMPTY};
         analyser->requests[1][i] = (MovementRequest){.status = REQUEST_EMPTY};
     }
 
-    TRY(pthread_mutex_init(&analyser->analyser_mutex, NULL));
-    TRY(pthread_cond_init(&analyser->analyser_cond, NULL));
+    analyser->analyser_mutex = mutex_new();
+    if (!analyser->analyser_mutex) {
+        LOG("Error: failed to create analyser mutex.");
+        analyser_destroy(analyser);
+        return NULL;
+    }
+
+    analyser->analyser_cond = condvar_new();
+    if (!analyser->analyser_cond) {
+        LOG("Error: failed to create analyser condvar.");
+        analyser_destroy(analyser);
+        return NULL;
+    }
 
     analyser->active_request = 0;
     analyser->pending_count = 0;
@@ -77,12 +99,12 @@ void analyser_destroy(Analyser *analyser) {
     }
 
     for (int i = 0; i < VEHICLE_COUNT; i++) {
-        TRY(pthread_mutex_destroy(&analyser->slot_mutex[i]));
-        TRY(pthread_cond_destroy(&analyser->slot_cond[i]));
+        mutex_destroy(analyser->slot_mutex[i]);
+        condvar_destroy(analyser->slot_cond[i]);
     }
 
-    TRY(pthread_mutex_destroy(&analyser->analyser_mutex));
-    TRY(pthread_cond_destroy(&analyser->analyser_cond));
+    mutex_destroy(analyser->analyser_mutex);
+    condvar_destroy(analyser->analyser_cond);
 
     free(analyser);
 }
@@ -103,36 +125,26 @@ void analyser_request(Analyser *analyser, const int id, MovementRequest request)
     const int active = analyser->active_request;
 
     // Registra a requisição no slot
-    TRY(pthread_mutex_lock(&analyser->slot_mutex[id]));
-    {
+    LOCK (analyser->slot_mutex[id]) {
         request.status = REQUEST_PENDING;
         analyser->requests[active][id] = request;
     }
-    TRY(pthread_mutex_unlock(&analyser->slot_mutex[id]));
 
     // Incrementa contador e acorda o analisador se todos submeteram
-    TRY(pthread_mutex_lock(&analyser->analyser_mutex));
-    {
+    LOCK (analyser->analyser_mutex) {
         analyser->pending_count++;
         if (analyser->pending_count == VEHICLE_COUNT) {
-            TRY(pthread_cond_signal(&analyser->analyser_cond));
+            condvar_signal(analyser->analyser_cond);
         }
     }
-    TRY(pthread_mutex_unlock(&analyser->analyser_mutex));
 
     // Readquire slot_mutex para dormir
-    TRY(pthread_mutex_lock(&analyser->slot_mutex[id]));
-    {
+    LOCK (analyser->slot_mutex[id]) {
         while (analyser->requests[active][id].status == REQUEST_PENDING) {
-            TRY(pthread_cond_wait(
-                &analyser->slot_cond[id],
-                &analyser->slot_mutex[id]
-            ));
+            condvar_wait(analyser->slot_cond[id], analyser->slot_mutex[id]);
         }
     }
-    TRY(pthread_mutex_unlock(&analyser->slot_mutex[id]));
 }
-
 
 void analyser_swap_buffers(Analyser *analyser) {
     if (!analyser) {
@@ -140,15 +152,12 @@ void analyser_swap_buffers(Analyser *analyser) {
         return;
     }
 
-    TRY(pthread_mutex_lock(&analyser->analyser_mutex));
-    {
+    LOCK (analyser->analyser_mutex) {
         analyser->active_request = analyser->active_request? 0 : 1;
-
         for (int i = 0; i < VEHICLE_COUNT; i++) {
             analyser->requests[analyser->active_request][i].status = REQUEST_EMPTY;
         }
     }
-    TRY(pthread_mutex_unlock(&analyser->analyser_mutex));
 }
 
 
@@ -199,57 +208,51 @@ void *analyser_update(void *analyser_args) {
         memset(destinations, false, sizeof(destinations));
 
         int active;
-        TRY(pthread_mutex_lock(&analyser->analyser_mutex));
-        {
+        LOCK (analyser->analyser_mutex) {
             while (analyser->pending_count < VEHICLE_COUNT) {
-                TRY(pthread_cond_wait(
-                    &analyser->analyser_cond,
-                    &analyser->analyser_mutex
-                ));
+                condvar_wait(analyser->analyser_cond, analyser->analyser_mutex);
             }
             analyser->pending_count = 0;
             active = analyser->active_request;
         }
-        TRY(pthread_mutex_unlock(&analyser->analyser_mutex));
 
         // Análise das requisições
         for (int i = 0; i < VEHICLE_COUNT; i++) {
-            TRY(pthread_mutex_lock(&analyser->slot_mutex[i]));
-            {
-                MovementRequest *request = &analyser->requests[active][i];
+            mutex_lock(analyser->slot_mutex[i]);
 
-                // Se o slot não está pendente, destrava e pula o veículo
-                if (request->status != REQUEST_PENDING) {
-                    TRY(pthread_mutex_unlock(&analyser->slot_mutex[i]));
-                    continue;
-                }
+            MovementRequest *request = &analyser->requests[active][i];
 
-                const bool is_idle = request->from.x == request->to.x &&
-                                     request->from.y == request->to.y;
-
-                const bool is_occupied = destinations[request->to.x][request->to.y];
-
-                if (is_idle) {
-                    destinations[request->to.x][request->to.y] = true;
-                    request->status = REQUEST_APPROVED;
-                }
-                else if (is_occupied) {
-                    request->status = REQUEST_DENIED;
-                }
-                else if (map_transfer_occupant(map, request->from, request->to)) {
-                    // Mapa aceitou a transferência física do veículo
-                    destinations[request->to.x][request->to.y] = true;
-                    request->status = REQUEST_APPROVED;
-                }
-                else {
-                    // Mapa recusou
-                    request->status = REQUEST_DENIED;
-                }
-
-                // Acorda o veículo correspondente e libera o seu slot mutex
-                TRY(pthread_cond_signal(&analyser->slot_cond[i]));
+            // Se o slot não está pendente, destrava e pula o veículo
+            if (request->status != REQUEST_PENDING) {
+                mutex_unlock(analyser->slot_mutex[i]);
+                continue;
             }
-            TRY(pthread_mutex_unlock(&analyser->slot_mutex[i]));
+
+            const bool is_idle = request->from.x == request->to.x &&
+                                 request->from.y == request->to.y;
+
+            const bool is_occupied = destinations[request->to.x][request->to.y];
+
+            if (is_idle) {
+                destinations[request->to.x][request->to.y] = true;
+                request->status = REQUEST_APPROVED;
+            }
+            else if (is_occupied) {
+                request->status = REQUEST_DENIED;
+            }
+            else if (map_transfer_occupant(map, request->from, request->to)) {
+                // Mapa aceitou a transferência física do veículo
+                destinations[request->to.x][request->to.y] = true;
+                request->status = REQUEST_APPROVED;
+            }
+            else {
+                // Mapa recusou
+                request->status = REQUEST_DENIED;
+            }
+
+            // Acorda o veículo correspondente e libera o seu slot mutex
+            condvar_signal(analyser->slot_cond[i]);
+            mutex_unlock(analyser->slot_mutex[i]);
         }
 
         // Dorme e espera o próximo tick
@@ -274,11 +277,10 @@ RequestStatus analyser_get_status(Analyser *analyser, int id) {
 
     const int active = analyser->active_request;
     RequestStatus status;
-    TRY(pthread_mutex_lock(&analyser->slot_mutex[id]));
-    {
+
+    LOCK (analyser->slot_mutex[id]) {
         status = analyser->requests[active][id].status;
     }
-    TRY(pthread_mutex_unlock(&analyser->slot_mutex[id]));
 
     return status;
 }
@@ -292,5 +294,3 @@ MovementRequest *analyser_get_previous_requests(Analyser *analyser) {
     const int inactive = 1 - analyser->active_request;
     return analyser->requests[inactive];
 }
-
-

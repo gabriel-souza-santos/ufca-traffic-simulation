@@ -17,8 +17,8 @@
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
-#include <pthread.h>
 
+#include "thread.h"
 #include "traffic_light.h"
 #include "clock.h"
 #include "map.h"
@@ -82,7 +82,7 @@ struct TrafficLight {
 
     TrafficLightState *lights;      /**< Vetor contendo todas as luzes. */
     int light_count;                /**< Número total de luzes. */
-    pthread_mutex_t mutex;          /**< Exclusão mútua para acesso às luzes.*/
+    Mutex *mutex;                   /**< Exclusão mútua para acesso às luzes.*/
 
     TrafficLightPhase phase;        /**< Fase atual da máquina de estados. */
     int phase_ticks;                /**< Contador regressivo da fase atual. */
@@ -178,7 +178,8 @@ TrafficLight *traffic_light_new(const Map *map, const int num, Intersection *int
      * semáforos e pelas threads dos veículos. O mutex garante exclusão
      * mútua durante essas operações.
      */
-    if (pthread_mutex_init(&traffic_light->mutex, NULL) != 0) {
+    traffic_light->mutex = mutex_new();
+    if (!traffic_light->mutex) {
         free(traffic_light);
         return NULL;
     }
@@ -199,7 +200,7 @@ TrafficLight *traffic_light_new(const Map *map, const int num, Intersection *int
 
     if (traffic_light->lights == NULL) {
         LOG("Error: failed to allocate memory fo 'traffic_light->lights'.");
-        pthread_mutex_destroy(&traffic_light->mutex);
+        mutex_destroy(traffic_light->mutex);
         free(traffic_light);
         return NULL;
     }
@@ -223,10 +224,10 @@ TrafficLight *traffic_light_new(const Map *map, const int num, Intersection *int
 
             if (is_horizontal(wait_point.direction)) {
                 traffic_light->lights[index].current = TRAFFIC_LIGHT_GREEN;
-                traffic_light->lights[index].target = TRAFFIC_LIGHT_GREEN;
+                traffic_light->lights[index].target  = TRAFFIC_LIGHT_GREEN;
             } else {
                 traffic_light->lights[index].current = TRAFFIC_LIGHT_RED;
-                traffic_light->lights[index].target = TRAFFIC_LIGHT_RED;
+                traffic_light->lights[index].target  = TRAFFIC_LIGHT_RED;
             }
 
             index++;
@@ -263,7 +264,7 @@ TrafficLight *traffic_light_new(const Map *map, const int num, Intersection *int
                 free(traffic_light->buffers[k].lights);
             }
             free(traffic_light->lights);
-            pthread_mutex_destroy(&traffic_light->mutex);
+            mutex_destroy(traffic_light->mutex);
             free(traffic_light);
             return NULL;
         }
@@ -312,7 +313,7 @@ void traffic_light_destroy(TrafficLight *traffic_light) {
     free(traffic_light->buffers[0].lights);
     free(traffic_light->buffers[1].lights);
     free(traffic_light->lights);
-    pthread_mutex_destroy(&traffic_light->mutex);
+    mutex_destroy(traffic_light->mutex);
     free(traffic_light);
 }
 
@@ -365,8 +366,7 @@ void *traffic_light_update(void *traffic_light_args) {
     for (size_t t = 0; t < total_ticks; t++) {
         const size_t current_tick = clock_get_tick(clock);
 
-        pthread_mutex_lock(&traffic_light->mutex);
-        {
+        LOCK (traffic_light->mutex) {
             // Captura a coordenada de prioridade ativa da ambulância
             const Coord priority = vehicle_get_priority_coord();
 
@@ -379,7 +379,6 @@ void *traffic_light_update(void *traffic_light_args) {
             // Registra o último tick processado.
             traffic_light->last_tick = current_tick;
         }
-        pthread_mutex_unlock(&traffic_light->mutex);
 
         publish_state(traffic_light);
         clock_signal(clock, current_tick);
@@ -419,15 +418,14 @@ TrafficLightColor traffic_light_get_color(TrafficLight *traffic_light, const Coo
      * luzes simultaneamente. O mutex garante que a leitura seja realizada
      * de forma consistente. */
     TrafficLightColor color;
-    pthread_mutex_lock(&traffic_light->mutex);
-    {
+    LOCK (traffic_light->mutex) {
         /* Procura a luz correspondente à posição informada.
          * A busca percorre o vetor de TrafficLightState até encontrar o
          * WaitPoint associado à coordenada recebida. */
         const int index = find_light(traffic_light, position);
 
         if (index == -1) {
-            pthread_mutex_unlock(&traffic_light->mutex);
+            mutex_unlock(traffic_light->mutex);
             return TRAFFIC_LIGHT_NONE;
         }
 
@@ -436,7 +434,7 @@ TrafficLightColor traffic_light_get_color(TrafficLight *traffic_light, const Coo
          * veículos durante o tick atual da simulação. */
         color = traffic_light->lights[index].current;
     }
-    pthread_mutex_unlock(&traffic_light->mutex);
+
     return color;
 }
 
