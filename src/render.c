@@ -11,7 +11,7 @@
 
 #include "render.h"
 #include "clock.h"
-#include "vehicle.h"
+#include "fleet.h"
 #include "map.h"
 #include "debug.h"
 #include "traffic_light.h"
@@ -307,8 +307,8 @@ void *render_update(void *render_args) {
         return NULL;
     }
 
-    if (!args->vehicles) {
-        LOG("Error: thread argument 'vehicles' is NULL.");
+    if (!args->fleet) {
+        LOG("Error: thread argument 'fleet' is NULL.");
         return NULL;
     }
 
@@ -320,7 +320,7 @@ void *render_update(void *render_args) {
     Clock *clock = args->clock;
     Map *map = args->map;
     Render *render = args->render;
-    Vehicle **vehicles = args->vehicles;
+    Fleet *fleet = args->fleet;
     TrafficLight *traffic_light = args->traffic_light;
 
     const size_t map_width  = map_get_width(map);
@@ -376,15 +376,13 @@ void *render_update(void *render_args) {
 
         /* Sobreposição: Insere TODOS os veículos ativos nas posições atuais */
         for (int i = 0; i < VEHICLE_COUNT; i++) {
-            const Coord position = vehicle_get_position(vehicles[i]);
-            const VehicleType type = vehicle_get_type(vehicles[i]);
-            const Direction direction = vehicle_get_direction(vehicles[i]);
+            const VehicleSnapshot vehicle = fleet_get_snapshot(fleet, i);
 
-            const uint8_t *asset = render_get_vehicle_asset(render, type, direction);
+            const uint8_t *asset = render_get_vehicle_asset(render, vehicle.type, vehicle.direction);
 
             /* Validação de salvaguarda de limites do mapa antes de injetar */
-            if (map_is_within_bounds(map, position)) {
-                render_write_tile(render, (size_t)position.x, (size_t)position.y, asset);
+            if (map_is_within_bounds(map, vehicle.position)) {
+                render_write_tile(render, vehicle.position.x, vehicle.position.y, asset);
             }
         }
 
@@ -392,7 +390,7 @@ void *render_update(void *render_args) {
         if (system("clear") == 0) {
             printf("Tick: %zu\n", current_tick);
 
-            const Coord priority= vehicle_get_priority_coord();
+            const Coord priority = fleet_get_priority_coord(fleet);
             if (priority.x == NULL_COORD.x && priority.y == NULL_COORD.y) {
                 printf("Priority X: ---\nPriority Y: ---\n");
             }
@@ -597,4 +595,3 @@ void render_load_traffic_light_asset_from_string(Render *render, const TrafficLi
     free(render->traffic_light_assets[mapped_index]);
     render->traffic_light_assets[mapped_index] = asset;
 }
-

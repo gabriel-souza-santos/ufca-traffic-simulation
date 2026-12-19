@@ -13,7 +13,7 @@
 #include "analyser.h"
 #include "render.h"
 #include "map.h"
-#include "vehicle.h"
+#include "fleet.h"
 #include "clock.h"
 #include "debug.h"
 #include "traffic_light.h"
@@ -37,19 +37,20 @@
 #define PATH_CAR_SLOW_LEFT    "res/vehicle/car-slow-left.txt"
 #define PATH_CAR_SLOW_RIGHT   "res/vehicle/car-slow-right.txt"
 
+
+
 struct Simulation {
     Analyser *analyser;
     Clock *clock;
     Map *map;
     Render *render;
     TrafficLight *traffic_light;
-    Vehicle *vehicles[VEHICLE_COUNT];
+    Fleet *fleet;
 
     Thread *thread_analyser;
     Thread *thread_clock;
     Thread *thread_render;
     Thread *thread_traffic_light;
-    Thread *thread_vehicles[VEHICLE_COUNT];
 };
 
 /* ============================================================================
@@ -131,10 +132,6 @@ Simulation *simulation_new(void) {
     simulation->clock = clock_new(total_workers, total_ticks);
     simulation->map = map_new(PATH_MAP_DATA);
     simulation->render = render_new(simulation->map, tile_width, tile_height);
-
-    for (int i = 0; i < VEHICLE_COUNT; i++) {
-        simulation->vehicles[i] = vehicle_new(simulation->map, i);
-    }
 
     const TileType roads[9] = {
         TILE_ROAD_UP, TILE_ROAD_DOWN, TILE_ROAD_LEFT, TILE_ROAD_RIGHT,
@@ -233,14 +230,18 @@ Simulation *simulation_new(void) {
 
     simulation->traffic_light = traffic_light_new(simulation->map, 8, intersections);
 
+     const FleetDeps deps = {
+        .analyser = simulation->analyser,
+        .clock = simulation->clock,
+        .map = simulation->map,
+        .traffic_light = simulation->traffic_light
+    };
+    simulation->fleet = fleet_new(&deps, VEHICLE_COUNT);
+
     simulation->thread_analyser = thread_new();
     simulation->thread_clock = thread_new();
     simulation->thread_render = thread_new();
     simulation->thread_traffic_light = thread_new();
-    
-    for (int i = 0; i < VEHICLE_COUNT; i++) {
-        simulation->thread_vehicles[i] = thread_new();
-    }
 
     return simulation;
 }
@@ -252,25 +253,13 @@ void simulation_run(Simulation *simulation) {
         return;
     }
 
-    SharedVehicleArgs shared = {
-        .analyser = simulation->analyser,
-        .clock = simulation->clock,
-        .map = simulation->map,
-        .traffic_light = simulation->traffic_light,
-    };
-
-    VehicleArgs vehicle_args[VEHICLE_COUNT];
-    for (int i = 0; i < VEHICLE_COUNT; i++) {
-        vehicle_args[i].shared = &shared;
-        vehicle_args[i].vehicle = simulation->vehicles[i];
-    }
 
     RenderArgs render_args = {
         .analyser = simulation->analyser,
         .clock = simulation->clock,
         .map = simulation->map,
         .render = simulation->render,
-        .vehicles = simulation->vehicles,
+        .fleet = simulation->fleet,
         .vehicle_count = VEHICLE_COUNT,
         .traffic_light = simulation->traffic_light,
     };
@@ -291,6 +280,7 @@ void simulation_run(Simulation *simulation) {
         .traffic_light = simulation->traffic_light,
         .clock = simulation->clock,
         .map = simulation->map,
+        .fleet = simulation->fleet,
     };
 
     system("clear");
@@ -302,19 +292,14 @@ void simulation_run(Simulation *simulation) {
     thread_start(simulation->thread_render, render_update, &render_args);
 
     /* Disparo das Threads dos Veículos */
-    for (int i = 0; i < VEHICLE_COUNT; i++) {
-        thread_start(simulation->thread_vehicles[i], vehicle_update, &vehicle_args[i]);
-    }
+    fleet_start(simulation->fleet);
 
     /* Sincronização Final */
     thread_join(simulation->thread_clock, NULL);
     thread_join(simulation->thread_analyser, NULL);
     thread_join(simulation->thread_traffic_light, NULL);
     thread_join(simulation->thread_render, NULL);
-
-    for (int i = 0; i < VEHICLE_COUNT; i++) {
-        thread_join(simulation->thread_vehicles[i], NULL);
-    }
+    fleet_join(simulation->fleet);
 }
 
 void simulation_destroy(Simulation *simulation) {
@@ -325,10 +310,7 @@ void simulation_destroy(Simulation *simulation) {
     map_destroy(simulation->map);
     render_destroy(simulation->render);
     traffic_light_destroy(simulation->traffic_light);
-
-    for (int i = 0; i < VEHICLE_COUNT; i++) {
-        vehicle_destroy(simulation->vehicles[i]);
-    }
+    fleet_destroy(simulation->fleet);
 
     free(simulation);
     DEBUG_CLOSE;

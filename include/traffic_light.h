@@ -13,6 +13,7 @@
 #define URBAN_TRAFFIC_TRAFFIC_LIGHT_H
 
 #include "clock.h"
+#include "fleet.h"
 #include "map.h"
 #include "vehicle.h"
 
@@ -60,9 +61,10 @@ typedef struct {
  * @brief Argumentos passados para a thread do semáforo via pthread_create.
  */
 typedef struct {
-    Map *map; /**< Mapa da simulação. */
-    Clock *clock; /**< Relógio global da simulação. */
-    TrafficLight *traffic_light; /**< Instância do semáforo a ser gerenciada. */
+    Map *map;                     /**< Mapa da simulação. */
+    Clock *clock;                 /**< Relógio global da simulação. */
+    TrafficLight *traffic_light;  /**< Instância do semáforo a ser gerenciada. */
+    Fleet *fleet;                 /**< Frota de veículos, usado para consultar a ambulância. */
 } TrafficLightArgs;
 
 /**

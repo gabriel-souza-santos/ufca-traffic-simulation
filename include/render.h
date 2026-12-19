@@ -20,7 +20,7 @@
 #include "analyser.h"
 #include "clock.h"
 #include "map.h"
-#include "vehicle.h"
+#include "fleet.h"
 #include "traffic_light.h"
 
 
@@ -45,7 +45,7 @@ typedef struct {
     Render *render;         /**< Instância do renderizador. */
     Map *map;               /**< Mapa da simulação a ser renderizado. */
     Clock *clock;           /**< Relógio global, usado para sincronizar a renderização. */
-    Vehicle **vehicles;     /**< Array de ponteiros para os veículos ativos. */
+    Fleet *fleet;           /**< Frota de veículos, usada para consultar o estado atual. */
     size_t vehicle_count;   /**< Número de veículos no array. */
     TrafficLight *traffic_light;
 } RenderArgs;
