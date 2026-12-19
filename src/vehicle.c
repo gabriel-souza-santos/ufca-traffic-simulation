@@ -19,7 +19,7 @@
 #include "clock.h"
 #include "debug.h"
 #include "map.h"
-#include "traffic_light.h"
+#include "signals.h"
 #include "vehicle.h"
 
 /**
@@ -28,7 +28,7 @@
  */
 struct Vehicle {
     int id;              /**< Identificador único do veículo. */
-    Coord position;      /**< Posição atual na malha do mapa. */
+    MapCoord position;   /**< Posição atual na malha do mapa. */
     Direction direction; /**< Direção de movimento atual. */
     VehicleType type;    /**< Tipo do veículo (define velocidade e prioridade). */
     unsigned seed;       /**< Semente própria para rand_r (evita data race). */
@@ -77,8 +77,8 @@ static Direction find_direction_from_tile(const TileType tile_type, unsigned *se
  * @warning Não verifica limites do mapa; a validação é do chamador.
  * @see map_is_within_bounds()
  */
-static Coord find_next_position(const Vehicle *vehicle) {
-    Coord next = vehicle->position;
+static MapCoord find_next_position(const Vehicle *vehicle) {
+    MapCoord next = vehicle->position;
 
     switch (vehicle->direction) {
         case DIRECTION_UP:      next.y--;   break;
@@ -124,14 +124,14 @@ static bool should_move_now(const Vehicle *vehicle, const Clock *clock) {
  * @return false se algum ponteiro for NULL, o destino estiver fora dos
  *         limites, ou o movimento for diagonal/nulo.
  */
-static bool is_adjacent(const Map *map, const Vehicle *vehicle, const Coord target) {
+static bool is_adjacent(const Map *map, const Vehicle *vehicle, const MapCoord target) {
     if (!map || !vehicle) return false;
 
     if (map_is_within_bounds(map, target) == false) {
         return false;
     }
 
-    const Coord current = vehicle->position;
+    const MapCoord current = vehicle->position;
 
     const int diff_x = abs(target.x - current.x);
     const int diff_y = abs(target.y - current.y);
@@ -150,10 +150,10 @@ static bool is_adjacent(const Map *map, const Vehicle *vehicle, const Coord targ
  * @return false se o veículo for NULL, estiver em cruzamento (TILE_ROAD)
  *         ou ponto de espera (TILE_WAIT), ou seguir o fluxo da via.
  */
-static bool is_overtaking(const Map *map, const Vehicle *vehicle, const Coord target) {
+static bool is_overtaking(const Map *map, const Vehicle *vehicle, const MapCoord target) {
     if (!vehicle) return false;
 
-    const Coord current_position = vehicle->position;
+    const MapCoord current_position = vehicle->position;
     const TileType current_tile = map_get_tile_type(map, current_position);
 
     // Interseções e pontos de espera permitem conversões/mudanças livres
@@ -239,23 +239,23 @@ void vehicle_destroy(Vehicle *vehicle) {
 }
 
 MovementRequest vehicle_plan_move(const Vehicle *vehicle, const Map *map,
-                                  const Clock *clock, TrafficLight *traffic_light) {
+                                  const Clock *clock, Signals *signals) {
     MovementRequest request = {
         .from   = NULL_COORD,
         .to     = NULL_COORD,
         .status = REQUEST_PENDING,
     };
 
-    if (!vehicle || !map || !clock || !traffic_light) {
+    if (!vehicle || !map || !clock || !signals) {
         LOG("Error: vehicle_plan_move received a NULL argument.");
         return request;
     }
 
-    Coord target = vehicle->position;
+    MapCoord target = vehicle->position;
 
     // Verifica se o veículo DEVE e PODE tentar se mover neste tick
     if (should_move_now(vehicle, clock)) {
-        const Coord intended = find_next_position(vehicle);
+        const MapCoord intended = find_next_position(vehicle);
 
         // Validações locais (fronteiras e física), da mais barata à mais cara
         if (!map_is_within_bounds(map, intended)) {
@@ -268,7 +268,7 @@ MovementRequest vehicle_plan_move(const Vehicle *vehicle, const Map *map,
             LOG("Info: vehicle(%d) detected forbidden overtaking scheme.", vehicle->id);
         }
         else if (map_get_tile_type(map, intended) == TILE_WAIT &&
-                 traffic_light_get_color(traffic_light, intended) != TRAFFIC_LIGHT_GREEN) {
+                 signals_get_color(signals, intended) != TRAFFIC_LIGHT_GREEN) {
             /* Semáforo não está verde: o veículo aguarda na posição atual. */
         }
         else {
@@ -281,7 +281,7 @@ MovementRequest vehicle_plan_move(const Vehicle *vehicle, const Map *map,
     return request;
 }
 
-void vehicle_move_to(Vehicle *vehicle, const Map *map, const Coord target) {
+void vehicle_move_to(Vehicle *vehicle, const Map *map, const MapCoord target) {
     if (!vehicle || !map) {
         LOG("Error: vehicle_move_to received a NULL argument.");
         return;
@@ -298,8 +298,8 @@ void vehicle_move_to(Vehicle *vehicle, const Map *map, const Coord target) {
     }
 }
 
-Coord vehicle_priority_coord(const Vehicle *vehicle) {
-    Coord priority = NULL_COORD;
+MapCoord vehicle_priority_coord(const Vehicle *vehicle) {
+    MapCoord priority = NULL_COORD;
 
     if (!vehicle || vehicle->type != AMBULANCE) {
         return priority;
@@ -327,7 +327,7 @@ int vehicle_get_id(const Vehicle *vehicle) {
     return vehicle ? vehicle->id : VEHICLE_NULL_ID;
 }
 
-Coord vehicle_get_position(const Vehicle *vehicle) {
+MapCoord vehicle_get_position(const Vehicle *vehicle) {
     if (vehicle == NULL) {
         return NULL_COORD;
     }

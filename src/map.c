@@ -11,6 +11,7 @@
 #include "map.h"
 #include "debug.h"
 
+const MapCoord coord_null = { -1, -1 };
 
 /**
  * @internal
@@ -58,7 +59,7 @@ struct Map {
  *
  * @see map_is_within_bounds()
  */
-static Tile* tile_at(const Map *map, const Coord position) {
+static Tile* tile_at(const Map *map, const MapCoord position) {
     if (!map) {
         LOG("Error: parameter 'map' is NULL.");
         return NULL;
@@ -164,7 +165,7 @@ static void fill_tiles(const Map *map, FILE *file) {
     }
 
     int symbol;
-    Coord current_position = {0, 0};
+    MapCoord current_position = {0, 0};
 
     rewind(file); // Volta ao início do arquivo
 
@@ -352,7 +353,7 @@ size_t map_get_height(const Map *map) {
  * cast para @c size_t, o que naturalmente descarta valores negativos,
  * já que x/y negativos se tornam valores muito altos ao serem convertidos.
  */
-bool map_is_within_bounds(const Map *map, const Coord position) {
+bool map_is_within_bounds(const Map *map, const MapCoord position) {
     if (!map) {
         LOG("Error: parameter 'map' is NULL.");
         return false;
@@ -374,7 +375,7 @@ bool map_is_within_bounds(const Map *map, const Coord position) {
  * @c tile_at buscar a célula do mapa e retorna o seu tipo.
  *
  */
-TileType map_get_tile_type(const Map *map, const Coord position) {
+TileType map_get_tile_type(const Map *map, const MapCoord position) {
     if (!map) {
         LOG("Error: parameter 'map' is NULL.");
         return TILE_BLOCKED;
@@ -395,7 +396,7 @@ TileType map_get_tile_type(const Map *map, const Coord position) {
  *
  * @see fill_tiles()
  */
-bool map_is_blocked(const Map *map, const Coord position) {
+bool map_is_blocked(const Map *map, const MapCoord position) {
     if (!map) {
         LOG("Error: parameter 'map' is NULL.");
         return false;
@@ -412,7 +413,7 @@ bool map_is_blocked(const Map *map, const Coord position) {
  * para posições fora do mapa, por segurança). Em seguida, adquire o
  * mutex global do mapa para ler @c tile->is_occupied de forma thread-safe.
  */
-bool map_is_occupied(Map *map, const Coord position) {
+bool map_is_occupied(Map *map, const MapCoord position) {
     if (!map) {
         LOG("Error: parameter 'map' is NULL.");
         return true;
@@ -445,7 +446,7 @@ bool map_is_occupied(Map *map, const Coord position) {
  * A transferência só ocorre se o destino não for TILE_BLOCKED e não
  * estiver ocupado; caso contrário, nenhum estado é alterado.
  */
-bool map_transfer_occupant(Map *map, const Coord from, const Coord to) {
+bool map_transfer_occupant(Map *map, const MapCoord from, const MapCoord to) {
     if (!map) {
         LOG("Error: parameter 'map' is NULL.");
         return true;
@@ -488,14 +489,14 @@ bool map_transfer_occupant(Map *map, const Coord from, const Coord to) {
  *          spawns tendem a ocorrer nas primeiras posições do grid até
  *          que estas fiquem ocupadas.
  */
-Coord map_reserve_spawn_point(Map *map) {
+MapCoord map_reserve_spawn_point(Map *map) {
     if (!map) {
         LOG("Error: parameter 'map' is NULL.");
         return NULL_COORD;
     }
 
     mutex_lock(map->mutex);
-    Coord spawn_point;
+    MapCoord spawn_point;
 
     for (size_t y = 2; y < map->height; y++) {
         for (size_t x = 0; x < map->width; x++) {

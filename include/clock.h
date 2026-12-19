@@ -13,13 +13,13 @@
 #define URBAN_TRAFFIC_CLOCK_H
 
 #include <stddef.h>
-#include "analyser.h"
+#include "analyzer.h"
 
 /** @name Estruturas de dados */
 /** @{ */
 
 // Forward declaration
-typedef struct TrafficLight TrafficLight;
+typedef struct Signals Signals;
 
 
 /**
@@ -36,9 +36,9 @@ typedef struct Clock Clock;
  * @brief Argumentos passados para a função que executa a thread do relógio.
  */
 typedef struct {
-    Analyser *analyser;           /**< Ponteiro para o analisador de requisições. */
+    Analyzer *analyzer;           /**< Ponteiro para o analisador de requisições. */
     Clock *clock;                 /**< Ponteiro para o relógio global. */
-    TrafficLight *traffic_light;  /**< Ponteiro para o controlador de semáforos. */
+    Signals *signals;             /**< Ponteiro para o controlador de semáforos. */
 } ClockArgs;
 
 /** @} */

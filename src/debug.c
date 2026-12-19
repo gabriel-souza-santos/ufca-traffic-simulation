@@ -16,7 +16,7 @@ static FILE *log_target = NULL;
 /**
  * @internal
  * @brief Abre o arquivo de log dedicado. Chame uma vez no início do main,
- * antes de render_init_terminal() (que entra no alt-screen buffer).
+ * antes de renderer_init_terminal() (que entra no alt-screen buffer).
  * Se falhar, debug_log() cai de volta para stderr automaticamente.
  */
 void debug_log_init(const char *file_name) {
@@ -29,7 +29,7 @@ void debug_log_init(const char *file_name) {
 /**
  * @internal
  * @brief Fecha o arquivo de log, se aberto. Chame no fim do main,
- * de preferência depois de render_reset_terminal().
+ * de preferência depois de renderer_reset_terminal().
  */
 void debug_log_close(void) {
     if (log_target) {

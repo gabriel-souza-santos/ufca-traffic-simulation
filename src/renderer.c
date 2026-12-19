@@ -1,5 +1,5 @@
 /**
- * @file render.c
+ * @file renderer.c
  *
  * @date 2026-04-07
  */
@@ -9,24 +9,24 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "render.h"
+#include "renderer.h"
 #include "clock.h"
 #include "fleet.h"
 #include "map.h"
 #include "debug.h"
-#include "traffic_light.h"
+#include "signals.h"
 
 /**
  * @internal
  * @brief Estado interno do renderizador ASCII simplificado.
  */
-struct Render {
+struct Renderer {
     size_t tile_width;  /**< Largura de cada célula em caracteres. */
     size_t tile_height; /**< Altura de cada célula em linhas. */
 
     uint8_t *vehicle_assets[VEHICLE_TYPE_COUNT - 1][DIRECTION_COUNT - 1];
     uint8_t *tile_assets[TILE_TYPE_COUNT];
-    uint8_t *traffic_light_assets[3]; /* RED, GREEN, YELLOW. */
+    uint8_t *signals_assets[3]; /* RED, GREEN, YELLOW. */
 
     char *buffer; /**< Buffer linear string (com terminação '\0') para renderização estável */
 
@@ -62,7 +62,7 @@ static int tile_type_to_index(const TileType type) {
 /**
  * @internal
  * @brief Mapeia uma TrafficLightColor para um índice consecutivo no array
- *        traffic_light_assets.
+ *        signals_assets.
  *
  * @details
  * TRAFFIC_LIGHT_NONE não possui asset próprio: a ausência de semáforo
@@ -187,31 +187,31 @@ static uint8_t *load_asset_from_string(const char *sprite_data, const size_t til
  * @internal
  * @brief Limpa o buffer de caracteres preenchendo-o com espaços e aplicando as quebras de linha corretas.
  */
-static void render_clear_internal_buffer(const Render *render) {
+static void renderer_clear_internal_buffer(const Renderer *renderer) {
     size_t out = 0;
-    for (size_t row = 0; row < render->buffer_height; row++) {
-        memset(render->buffer + out, ' ', render->buffer_width);
-        out += render->buffer_width;
-        render->buffer[out++] = '\n';
+    for (size_t row = 0; row < renderer->buffer_height; row++) {
+        memset(renderer->buffer + out, ' ', renderer->buffer_width);
+        out += renderer->buffer_width;
+        renderer->buffer[out++] = '\n';
     }
-    render->buffer[out] = '\0'; /* Finaliza a string de forma segura */
+    renderer->buffer[out] = '\0'; /* Finaliza a string de forma segura */
 }
 
 /**
  * @internal
  * @brief Escreve um asset na matriz lógica do buffer de caracteres.
  */
-static void render_write_tile(const Render *render, const size_t x, const size_t y, const uint8_t *asset) {
-    const size_t row_stride = render->buffer_width + 1; /* +1 para o '\n' */
+static void renderer_write_tile(const Renderer *renderer, const size_t x, const size_t y, const uint8_t *asset) {
+    const size_t row_stride = renderer->buffer_width + 1; /* +1 para o '\n' */
 
-    for (size_t row = 0; row < render->tile_height; row++) {
-        const size_t buf_offset = (y * render->tile_height + row) * row_stride + x * render->tile_width;
-        const size_t asset_offset = row * render->tile_width;
+    for (size_t row = 0; row < renderer->tile_height; row++) {
+        const size_t buf_offset = (y * renderer->tile_height + row) * row_stride + x * renderer->tile_width;
+        const size_t asset_offset = row * renderer->tile_width;
 
         if (asset) {
-            memcpy(render->buffer + buf_offset, asset + asset_offset, render->tile_width);
+            memcpy(renderer->buffer + buf_offset, asset + asset_offset, renderer->tile_width);
         } else {
-            memset(render->buffer + buf_offset, ' ', render->tile_width);
+            memset(renderer->buffer + buf_offset, ' ', renderer->tile_width);
         }
     }
 }
@@ -220,77 +220,77 @@ static void render_write_tile(const Render *render, const size_t x, const size_t
  * @internal
  * @brief Retorna o asset de um veículo para uma combinação de tipo e direção.
  */
-static const uint8_t *render_get_vehicle_asset(const Render *render, const VehicleType type, const Direction direction) {
+static const uint8_t *renderer_get_vehicle_asset(const Renderer *renderer, const VehicleType type, const Direction direction) {
     if (type <= NO_VEHICLE || type >= VEHICLE_TYPE_COUNT) return NULL;
     if (direction <= DIRECTION_NONE || direction >= DIRECTION_COUNT) return NULL;
 
     const int t = (int)type - 1;
     const int d = (int)direction - 1;
 
-    return render->vehicle_assets[t][d];
+    return renderer->vehicle_assets[t][d];
 }
 
 /* ============================================================================
  * API Pública
  * ============================================================================ */
 
-Render *render_new(const Map *map, const size_t tile_width, const size_t tile_height) {
+Renderer *renderer_new(const Map *map, const size_t tile_width, const size_t tile_height) {
     if (!tile_width || !tile_height) return NULL;
 
-    Render *render = malloc(sizeof(Render));
-    if (!render) return NULL;
+    Renderer *renderer = malloc(sizeof(Renderer));
+    if (!renderer) return NULL;
 
-    render->tile_width  = tile_width;
-    render->tile_height = tile_height;
-    render->buffer_width  = tile_width  * map_get_width(map);
-    render->buffer_height = tile_height * map_get_height(map);
+    renderer->tile_width  = tile_width;
+    renderer->tile_height = tile_height;
+    renderer->buffer_width  = tile_width  * map_get_width(map);
+    renderer->buffer_height = tile_height * map_get_height(map);
 
     /* Tamanho exato da string: (largura + '\n') * altura + '\0' de terminação */
-    const size_t buffer_size = (render->buffer_width + 1) * render->buffer_height + 1;
+    const size_t buffer_size = (renderer->buffer_width + 1) * renderer->buffer_height + 1;
 
-    render->buffer = malloc(buffer_size);
-    if (!render->buffer) {
-        free(render);
+    renderer->buffer = malloc(buffer_size);
+    if (!renderer->buffer) {
+        free(renderer);
         return NULL;
     }
 
-    memset(render->tile_assets, 0, sizeof(render->tile_assets));
-    memset(render->vehicle_assets, 0, sizeof(render->vehicle_assets));
-    memset(render->traffic_light_assets, 0, sizeof(render->traffic_light_assets));
+    memset(renderer->tile_assets, 0, sizeof(renderer->tile_assets));
+    memset(renderer->vehicle_assets, 0, sizeof(renderer->vehicle_assets));
+    memset(renderer->signals_assets, 0, sizeof(renderer->signals_assets));
 
-    return render;
+    return renderer;
 }
 
-void render_destroy(Render *render) {
-    if (!render) return;
+void renderer_destroy(Renderer *renderer) {
+    if (!renderer) return;
 
-    free(render->buffer);
+    free(renderer->buffer);
 
     for (int i = 0; i < TILE_TYPE_COUNT; i++) {
-        free(render->tile_assets[i]);
+        free(renderer->tile_assets[i]);
     }
 
     for (int i = 0; i < 3; i++) {
-        free(render->traffic_light_assets[i]);
+        free(renderer->signals_assets[i]);
     }
 
     for (int i = 0; i < VEHICLE_TYPE_COUNT - 1; i++) {
         for (int j = 0; j < DIRECTION_COUNT - 1; j++) {
-            free(render->vehicle_assets[i][j]);
+            free(renderer->vehicle_assets[i][j]);
         }
     }
 
-    free(render);
+    free(renderer);
 }
 
 
-void *render_update(void *render_args) {
-    if (!render_args) {
-        LOG("Error: parameter 'render_args' is NULL.");
+void *renderer_update(void *renderer_args) {
+    if (!renderer_args) {
+        LOG("Error: parameter 'renderer_args' is NULL.");
         return NULL;
     }
 
-    const RenderArgs *args = (RenderArgs *)render_args;
+    const RendererArgs *args = (RendererArgs *)renderer_args;
 
     if (!args->clock) {
         LOG("Error: thread argument 'clock' is NULL.");
@@ -302,8 +302,8 @@ void *render_update(void *render_args) {
         return NULL;
     }
 
-    if (!args->render) {
-        LOG("Error: thread argument 'render' is NULL.");
+    if (!args->renderer) {
+        LOG("Error: thread argument 'renderer' is NULL.");
         return NULL;
     }
 
@@ -312,16 +312,16 @@ void *render_update(void *render_args) {
         return NULL;
     }
 
-    if (!args->traffic_light) {
-        LOG("Error: thread argument 'traffic_light' is NULL.");
+    if (!args->signals) {
+        LOG("Error: thread argument 'signals' is NULL.");
         return NULL;
     }
 
     Clock *clock = args->clock;
     Map *map = args->map;
-    Render *render = args->render;
+    Renderer *renderer = args->renderer;
     Fleet *fleet = args->fleet;
-    TrafficLight *traffic_light = args->traffic_light;
+    Signals *signals = args->signals;
 
     const size_t map_width  = map_get_width(map);
     const size_t map_height = map_get_height(map);
@@ -332,36 +332,36 @@ void *render_update(void *render_args) {
 
 
         /* Reseta a estrutura do buffer preenchendo-o com espaços e quebras de linha */
-        render_clear_internal_buffer(render);
+        renderer_clear_internal_buffer(renderer);
 
         /* Redesenho Total: Reconstrói os tiles do mapa de fundo no buffer */
         for (size_t y = 0; y < map_height; y++) {
             for (size_t x = 0; x < map_width; x++) {
-                const Coord position = {(int)x, (int)y};
+                const MapCoord position = {(int)x, (int)y};
                 const TileType type = map_get_tile_type(map, position);
                 const int index = tile_type_to_index(type);
 
-                const uint8_t *asset = index >= 0 && render->tile_assets[index]
-                    ? render->tile_assets[index]
+                const uint8_t *asset = index >= 0 && renderer->tile_assets[index]
+                    ? renderer->tile_assets[index]
                     : NULL;
 
-                render_write_tile(render, x, y, asset);
+                renderer_write_tile(renderer, x, y, asset);
             }
         }
 
         /* Sobreposição: aplica o estado (já validado) dos semáforos por
          * cima das células de espera correspondentes. O buffer retornado
-         * é o "inativo" do double buffer do traffic_light, ou seja, um
+         * é o "inativo" do double buffer do signals, ou seja, um
          * snapshot consistente e congelado do tick anterior. */
-        const TrafficLightBuffer *light_state = traffic_light_get_last_state(traffic_light);
+        const SignalsBuffer *light_state = signals_get_last_state(signals);
 
         if (light_state) {
             for (int i = 0; i < light_state->light_count; i++) {
-                const TrafficLightSnapshot snapshot = light_state->lights[i];
+                const SignalsSnapshot snapshot = light_state->lights[i];
                 const int light_index = traffic_light_color_to_index(snapshot.color);
 
                 const uint8_t *light_asset = light_index >= 0
-                    ? render->traffic_light_assets[light_index]
+                    ? renderer->signals_assets[light_index]
                     : NULL;
 
                 /* Só sobrescreve o tile se houver um asset de fato
@@ -369,7 +369,7 @@ void *render_update(void *render_args) {
                  * tile de estrada (TILE_WAIT) já desenhado — evitando
                  * apagar a célula com espaços em branco. */
                 if (light_asset && map_is_within_bounds(map, snapshot.position)) {
-                    render_write_tile(render, (size_t)snapshot.position.x, (size_t)snapshot.position.y, light_asset);
+                    renderer_write_tile(renderer, (size_t)snapshot.position.x, (size_t)snapshot.position.y, light_asset);
                 }
             }
         }
@@ -378,11 +378,11 @@ void *render_update(void *render_args) {
         for (int i = 0; i < VEHICLE_COUNT; i++) {
             const VehicleSnapshot vehicle = fleet_get_snapshot(fleet, i);
 
-            const uint8_t *asset = render_get_vehicle_asset(render, vehicle.type, vehicle.direction);
+            const uint8_t *asset = renderer_get_vehicle_asset(renderer, vehicle.type, vehicle.direction);
 
             /* Validação de salvaguarda de limites do mapa antes de injetar */
             if (map_is_within_bounds(map, vehicle.position)) {
-                render_write_tile(render, vehicle.position.x, vehicle.position.y, asset);
+                renderer_write_tile(renderer, vehicle.position.x, vehicle.position.y, asset);
             }
         }
 
@@ -390,7 +390,7 @@ void *render_update(void *render_args) {
         if (system("clear") == 0) {
             printf("Tick: %zu\n", current_tick);
 
-            const Coord priority = fleet_get_priority_coord(fleet);
+            const MapCoord priority = fleet_get_priority_coord(fleet);
             if (priority.x == NULL_COORD.x && priority.y == NULL_COORD.y) {
                 printf("Priority X: ---\nPriority Y: ---\n");
             }
@@ -404,7 +404,7 @@ void *render_update(void *render_args) {
                 printf("Priority X: ---\nPriority Y: %d\n", priority.y);
             }
 
-            printf("%s", render->buffer);
+            printf("%s", renderer->buffer);
             fflush(stdout); // Limpa o terminal, descarrega a string e sincroniza
         }
 
@@ -415,68 +415,68 @@ void *render_update(void *render_args) {
 }
 
 
-void render_load_tile_asset(Render *render, const TileType type, const char *file_name) {
-    if (!render || !file_name) return;
+void renderer_load_tile_asset(Renderer *renderer, const TileType type, const char *file_name) {
+    if (!renderer || !file_name) return;
 
     const int mapped_index = tile_type_to_index(type);
     if (mapped_index < 0) return;
 
-    uint8_t *asset = load_asset_from_file(file_name, render->tile_width,  render->tile_height);
+    uint8_t *asset = load_asset_from_file(file_name, renderer->tile_width,  renderer->tile_height);
     if (!asset) return;
 
-    free(render->tile_assets[mapped_index]);
-    render->tile_assets[mapped_index] = asset;
+    free(renderer->tile_assets[mapped_index]);
+    renderer->tile_assets[mapped_index] = asset;
 }
 
 
-void render_load_tile_asset_multi(Render *render, const char *file_name, const TileType *types, const int count) {
-    if (!render || !file_name || !types || count <= 0) return;
+void renderer_load_tile_asset_multi(Renderer *renderer, const char *file_name, const TileType *types, const int count) {
+    if (!renderer || !file_name || !types || count <= 0) return;
 
-    uint8_t *source = load_asset_from_file(file_name, render->tile_width,  render->tile_height);
+    uint8_t *source = load_asset_from_file(file_name, renderer->tile_width,  renderer->tile_height);
     if (!source) return;
 
     for (int i = 0; i < count; i++) {
         const int index = tile_type_to_index(types[i]);
         if (index < 0) continue;
 
-        const size_t asset_size = render->tile_width * render->tile_height;
+        const size_t asset_size = renderer->tile_width * renderer->tile_height;
 
         uint8_t *copy = malloc(asset_size);
         if (!copy) continue;
 
         memcpy(copy, source, asset_size);
-        free(render->tile_assets[index]);
-        render->tile_assets[index] = copy;
+        free(renderer->tile_assets[index]);
+        renderer->tile_assets[index] = copy;
     }
 
     free(source);
 }
 
 
-void render_load_vehicle_asset(Render *render, const VehicleType type, const Direction direction, const char *file_name) {
-    if (!render || !file_name) return;
+void renderer_load_vehicle_asset(Renderer *renderer, const VehicleType type, const Direction direction, const char *file_name) {
+    if (!renderer || !file_name) return;
     if (type <= NO_VEHICLE || type >= VEHICLE_TYPE_COUNT) return;
     if (direction <= DIRECTION_NONE || direction >= DIRECTION_COUNT) return;
 
-    uint8_t *asset = load_asset_from_file(file_name, render->tile_width,  render->tile_height);
+    uint8_t *asset = load_asset_from_file(file_name, renderer->tile_width,  renderer->tile_height);
     if (!asset) return;
 
     const int t = (int)type - 1;
     const int d = (int)direction - 1;
 
-    free(render->vehicle_assets[t][d]);
-    render->vehicle_assets[t][d] = asset;
+    free(renderer->vehicle_assets[t][d]);
+    renderer->vehicle_assets[t][d] = asset;
 }
 
 
-void render_load_vehicle_asset_all_directions(Render *render, const VehicleType type, const char *file_name) {
-    if (!render || !file_name) return;
+void renderer_load_vehicle_asset_all_directions(Renderer *renderer, const VehicleType type, const char *file_name) {
+    if (!renderer || !file_name) return;
     if (type <= NO_VEHICLE || type >= VEHICLE_TYPE_COUNT) return;
 
-    uint8_t *source = load_asset_from_file(file_name, render->tile_width,  render->tile_height);
+    uint8_t *source = load_asset_from_file(file_name, renderer->tile_width,  renderer->tile_height);
     if (!source) return;
 
-    const size_t asset_size = render->tile_width * render->tile_height;
+    const size_t asset_size = renderer->tile_width * renderer->tile_height;
     const int t = (int)type - 1;
 
     for (int d = 0; d < DIRECTION_COUNT - 1; d++) {
@@ -484,90 +484,90 @@ void render_load_vehicle_asset_all_directions(Render *render, const VehicleType 
         if (!copy) continue;
 
         memcpy(copy, source, asset_size);
-        free(render->vehicle_assets[t][d]);
-        render->vehicle_assets[t][d] = copy;
+        free(renderer->vehicle_assets[t][d]);
+        renderer->vehicle_assets[t][d] = copy;
     }
 
     free(source);
 }
 
 
-void render_load_traffic_light_asset(Render *render, const TrafficLightColor color, const char *file_name) {
-    if (!render || !file_name) return;
+void renderer_load_signals_asset(Renderer *renderer, const TrafficLightColor color, const char *file_name) {
+    if (!renderer || !file_name) return;
 
     const int mapped_index = traffic_light_color_to_index(color);
     if (mapped_index < 0) return;
 
-    uint8_t *asset = load_asset_from_file(file_name, render->tile_width, render->tile_height);
+    uint8_t *asset = load_asset_from_file(file_name, renderer->tile_width, renderer->tile_height);
     if (!asset) return;
 
-    free(render->traffic_light_assets[mapped_index]);
-    render->traffic_light_assets[mapped_index] = asset;
+    free(renderer->signals_assets[mapped_index]);
+    renderer->signals_assets[mapped_index] = asset;
 }
 
 
-void render_load_tile_asset_from_string(Render *render, const TileType type, const char *sprite_data) {
-    if (!render || !sprite_data) return;
+void renderer_load_tile_asset_from_string(Renderer *renderer, const TileType type, const char *sprite_data) {
+    if (!renderer || !sprite_data) return;
 
     const int mapped_index = tile_type_to_index(type);
     if (mapped_index < 0) return;
 
-    uint8_t *asset = load_asset_from_string(sprite_data, render->tile_width, render->tile_height);
+    uint8_t *asset = load_asset_from_string(sprite_data, renderer->tile_width, renderer->tile_height);
     if (!asset) return;
 
-    free(render->tile_assets[mapped_index]);
-    render->tile_assets[mapped_index] = asset;
+    free(renderer->tile_assets[mapped_index]);
+    renderer->tile_assets[mapped_index] = asset;
 }
 
 
-void render_load_tile_asset_multi_from_string(Render *render, const char *sprite_data, const TileType *types, const int count) {
-    if (!render || !sprite_data || !types || count <= 0) return;
+void renderer_load_tile_asset_multi_from_string(Renderer *renderer, const char *sprite_data, const TileType *types, const int count) {
+    if (!renderer || !sprite_data || !types || count <= 0) return;
 
-    uint8_t *source = load_asset_from_string(sprite_data, render->tile_width, render->tile_height);
+    uint8_t *source = load_asset_from_string(sprite_data, renderer->tile_width, renderer->tile_height);
     if (!source) return;
 
     for (int i = 0; i < count; i++) {
         const int index = tile_type_to_index(types[i]);
         if (index < 0) continue;
 
-        const size_t asset_size = render->tile_width * render->tile_height;
+        const size_t asset_size = renderer->tile_width * renderer->tile_height;
 
         uint8_t *copy = malloc(asset_size);
         if (!copy) continue;
 
         memcpy(copy, source, asset_size);
-        free(render->tile_assets[index]);
-        render->tile_assets[index] = copy;
+        free(renderer->tile_assets[index]);
+        renderer->tile_assets[index] = copy;
     }
 
     free(source);
 }
 
 
-void render_load_vehicle_asset_from_string(Render *render, const VehicleType type, const Direction direction, const char *sprite_data) {
-    if (!render || !sprite_data) return;
+void renderer_load_vehicle_asset_from_string(Renderer *renderer, const VehicleType type, const Direction direction, const char *sprite_data) {
+    if (!renderer || !sprite_data) return;
     if (type <= NO_VEHICLE || type >= VEHICLE_TYPE_COUNT) return;
     if (direction <= DIRECTION_NONE || direction >= DIRECTION_COUNT) return;
 
-    uint8_t *asset = load_asset_from_string(sprite_data, render->tile_width, render->tile_height);
+    uint8_t *asset = load_asset_from_string(sprite_data, renderer->tile_width, renderer->tile_height);
     if (!asset) return;
 
     const int t = (int)type - 1;
     const int d = (int)direction - 1;
 
-    free(render->vehicle_assets[t][d]);
-    render->vehicle_assets[t][d] = asset;
+    free(renderer->vehicle_assets[t][d]);
+    renderer->vehicle_assets[t][d] = asset;
 }
 
 
-void render_load_vehicle_asset_all_directions_from_string(Render *render, const VehicleType type, const char *sprite_data) {
-    if (!render || !sprite_data) return;
+void renderer_load_vehicle_asset_all_directions_from_string(Renderer *renderer, const VehicleType type, const char *sprite_data) {
+    if (!renderer || !sprite_data) return;
     if (type <= NO_VEHICLE || type >= VEHICLE_TYPE_COUNT) return;
 
-    uint8_t *source = load_asset_from_string(sprite_data, render->tile_width, render->tile_height);
+    uint8_t *source = load_asset_from_string(sprite_data, renderer->tile_width, renderer->tile_height);
     if (!source) return;
 
-    const size_t asset_size = render->tile_width * render->tile_height;
+    const size_t asset_size = renderer->tile_width * renderer->tile_height;
     const int t = (int)type - 1;
 
     for (int d = 0; d < DIRECTION_COUNT - 1; d++) {
@@ -575,23 +575,23 @@ void render_load_vehicle_asset_all_directions_from_string(Render *render, const 
         if (!copy) continue;
 
         memcpy(copy, source, asset_size);
-        free(render->vehicle_assets[t][d]);
-        render->vehicle_assets[t][d] = copy;
+        free(renderer->vehicle_assets[t][d]);
+        renderer->vehicle_assets[t][d] = copy;
     }
 
     free(source);
 }
 
 
-void render_load_traffic_light_asset_from_string(Render *render, const TrafficLightColor color, const char *sprite_data) {
-    if (!render || !sprite_data) return;
+void renderer_load_signals_asset_from_string(Renderer *renderer, const TrafficLightColor color, const char *sprite_data) {
+    if (!renderer || !sprite_data) return;
 
     const int mapped_index = traffic_light_color_to_index(color);
     if (mapped_index < 0) return;
 
-    uint8_t *asset = load_asset_from_string(sprite_data, render->tile_width, render->tile_height);
+    uint8_t *asset = load_asset_from_string(sprite_data, renderer->tile_width, renderer->tile_height);
     if (!asset) return;
 
-    free(render->traffic_light_assets[mapped_index]);
-    render->traffic_light_assets[mapped_index] = asset;
+    free(renderer->signals_assets[mapped_index]);
+    renderer->signals_assets[mapped_index] = asset;
 }

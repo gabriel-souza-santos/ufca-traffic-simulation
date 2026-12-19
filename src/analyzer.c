@@ -1,5 +1,5 @@
 /**
- * @file analyser.c
+ * @file analyzer.c
  * @brief Implementação do analisador de requisições de movimento dos veículos.
  *
  * Este módulo centraliza a validação de todas as tentativas de movimento
@@ -13,7 +13,7 @@
 #include <string.h>
 
 #include "thread.h"
-#include "analyser.h"
+#include "analyzer.h"
 #include "clock.h"
 #include "debug.h"
 #include "map.h"
@@ -33,85 +33,85 @@
  * disputa de acesso (lock contention) quando dezenas de veículos tentam submeter
  * suas requisições simultaneamente.
  */
-struct Analyser {
+struct Analyzer {
     MovementRequest requests[2][VEHICLE_COUNT];
 
     Mutex *slot_mutex[VEHICLE_COUNT];
     CondVar *slot_cond[VEHICLE_COUNT];
 
-    Mutex *analyser_mutex;
-    CondVar *analyser_cond;
+    Mutex *analyzer_mutex;
+    CondVar *analyzer_cond;
 
     size_t pending_count;
     int active_request;
 };
 
-Analyser *analyser_new(void) {
-    Analyser *analyser = malloc(sizeof(Analyser));
-    if (!analyser) {
-        LOG("Error: failed to allocate memory for 'analyser'.");
+Analyzer *analyzer_new(void) {
+    Analyzer *analyzer = malloc(sizeof(Analyzer));
+    if (!analyzer) {
+        LOG("Error: failed to allocate memory for 'analyzer'.");
         return NULL;
     }
 
     for (int i = 0; i < VEHICLE_COUNT; i++) {
-        analyser->slot_mutex[i] = mutex_new();
-        if (!analyser->slot_mutex[i]) {
+        analyzer->slot_mutex[i] = mutex_new();
+        if (!analyzer->slot_mutex[i]) {
             LOG("Error: failed to create mutex for slot %d.", i);
-            analyser_destroy(analyser);
+            analyzer_destroy(analyzer);
             return NULL;
         }
 
-        analyser->slot_cond[i] = condvar_new();
-        if (!analyser->slot_cond[i]) {
+        analyzer->slot_cond[i] = condvar_new();
+        if (!analyzer->slot_cond[i]) {
             LOG("Error: failed to create condvar for slot %d.", i);
-            analyser_destroy(analyser);
+            analyzer_destroy(analyzer);
             return NULL;
         }
 
-        analyser->requests[0][i] = (MovementRequest){.status = REQUEST_EMPTY};
-        analyser->requests[1][i] = (MovementRequest){.status = REQUEST_EMPTY};
+        analyzer->requests[0][i] = (MovementRequest){.status = REQUEST_EMPTY};
+        analyzer->requests[1][i] = (MovementRequest){.status = REQUEST_EMPTY};
     }
 
-    analyser->analyser_mutex = mutex_new();
-    if (!analyser->analyser_mutex) {
-        LOG("Error: failed to create analyser mutex.");
-        analyser_destroy(analyser);
+    analyzer->analyzer_mutex = mutex_new();
+    if (!analyzer->analyzer_mutex) {
+        LOG("Error: failed to create analyzer mutex.");
+        analyzer_destroy(analyzer);
         return NULL;
     }
 
-    analyser->analyser_cond = condvar_new();
-    if (!analyser->analyser_cond) {
-        LOG("Error: failed to create analyser condvar.");
-        analyser_destroy(analyser);
+    analyzer->analyzer_cond = condvar_new();
+    if (!analyzer->analyzer_cond) {
+        LOG("Error: failed to create analyzer condvar.");
+        analyzer_destroy(analyzer);
         return NULL;
     }
 
-    analyser->active_request = 0;
-    analyser->pending_count = 0;
+    analyzer->active_request = 0;
+    analyzer->pending_count = 0;
 
-    return analyser;
+    return analyzer;
 }
 
-void analyser_destroy(Analyser *analyser) {
-    if (!analyser) {
-        LOG("Warning: parameter 'analyser' is NULL.");
+void analyzer_destroy(Analyzer *analyzer) {
+    if (!analyzer) {
+        LOG("Warning: parameter 'analyzer' is NULL.");
         return;
     }
 
     for (int i = 0; i < VEHICLE_COUNT; i++) {
-        mutex_destroy(analyser->slot_mutex[i]);
-        condvar_destroy(analyser->slot_cond[i]);
+        mutex_destroy(analyzer->slot_mutex[i]);
+        condvar_destroy(analyzer->slot_cond[i]);
     }
 
-    mutex_destroy(analyser->analyser_mutex);
-    condvar_destroy(analyser->analyser_cond);
+    mutex_destroy(analyzer->analyzer_mutex);
+    condvar_destroy(analyzer->analyzer_cond);
 
-    free(analyser);
+    free(analyzer);
 }
 
-void analyser_request(Analyser *analyser, const int id, MovementRequest request) {
-    if (!analyser) {
-        LOG("Error: parameter 'analyser' is NULL.");
+void analyzer_request(Analyzer *analyzer, const int id, MovementRequest request) {
+    if (!analyzer) {
+        LOG("Error: parameter 'analyzer' is NULL.");
         return;
     }
 
@@ -122,55 +122,55 @@ void analyser_request(Analyser *analyser, const int id, MovementRequest request)
     }
 
     // Obtem o slot ativo (valor só é alterado ao final do tick, após todos term acabdo o processamento)
-    const int active = analyser->active_request;
+    const int active = analyzer->active_request;
 
     // Registra a requisição no slot
-    LOCK (analyser->slot_mutex[id]) {
+    LOCK (analyzer->slot_mutex[id]) {
         request.status = REQUEST_PENDING;
-        analyser->requests[active][id] = request;
+        analyzer->requests[active][id] = request;
     }
 
     // Incrementa contador e acorda o analisador se todos submeteram
-    LOCK (analyser->analyser_mutex) {
-        analyser->pending_count++;
-        if (analyser->pending_count == VEHICLE_COUNT) {
-            condvar_signal(analyser->analyser_cond);
+    LOCK (analyzer->analyzer_mutex) {
+        analyzer->pending_count++;
+        if (analyzer->pending_count == VEHICLE_COUNT) {
+            condvar_signal(analyzer->analyzer_cond);
         }
     }
 
     // Readquire slot_mutex para dormir
-    LOCK (analyser->slot_mutex[id]) {
-        while (analyser->requests[active][id].status == REQUEST_PENDING) {
-            condvar_wait(analyser->slot_cond[id], analyser->slot_mutex[id]);
+    LOCK (analyzer->slot_mutex[id]) {
+        while (analyzer->requests[active][id].status == REQUEST_PENDING) {
+            condvar_wait(analyzer->slot_cond[id], analyzer->slot_mutex[id]);
         }
     }
 }
 
-void analyser_swap_buffers(Analyser *analyser) {
-    if (!analyser) {
-        LOG("Error: parameter 'analyser' is NULL.");
+void analyzer_swap_buffers(Analyzer *analyzer) {
+    if (!analyzer) {
+        LOG("Error: parameter 'analyzer' is NULL.");
         return;
     }
 
-    LOCK (analyser->analyser_mutex) {
-        analyser->active_request = analyser->active_request? 0 : 1;
+    LOCK (analyzer->analyzer_mutex) {
+        analyzer->active_request = analyzer->active_request? 0 : 1;
         for (int i = 0; i < VEHICLE_COUNT; i++) {
-            analyser->requests[analyser->active_request][i].status = REQUEST_EMPTY;
+            analyzer->requests[analyzer->active_request][i].status = REQUEST_EMPTY;
         }
     }
 }
 
 
 
-void *analyser_update(void *analyser_args) {
-    if (!analyser_args) {
-        LOG("Error: parameter 'analyser_args' is NULL.");
+void *analyzer_update(void *analyzer_args) {
+    if (!analyzer_args) {
+        LOG("Error: parameter 'analyzer_args' is NULL.");
         return NULL;
     }
-    const AnalyserArgs *args = (AnalyserArgs *) analyser_args;
+    const AnalyzerArgs *args = (AnalyzerArgs *) analyzer_args;
 
-    if (!args->analyser) {
-        LOG("Error: thread argument 'analyser' is NULL.");
+    if (!args->analyzer) {
+        LOG("Error: thread argument 'analyzer' is NULL.");
         return NULL;
     }
 
@@ -184,7 +184,7 @@ void *analyser_update(void *analyser_args) {
         return NULL;
     }
 
-    Analyser *analyser = args->analyser;
+    Analyzer *analyzer = args->analyzer;
     Map *map = args->map;
     Clock *clock = args->clock;
 
@@ -208,23 +208,23 @@ void *analyser_update(void *analyser_args) {
         memset(destinations, false, sizeof(destinations));
 
         int active;
-        LOCK (analyser->analyser_mutex) {
-            while (analyser->pending_count < VEHICLE_COUNT) {
-                condvar_wait(analyser->analyser_cond, analyser->analyser_mutex);
+        LOCK (analyzer->analyzer_mutex) {
+            while (analyzer->pending_count < VEHICLE_COUNT) {
+                condvar_wait(analyzer->analyzer_cond, analyzer->analyzer_mutex);
             }
-            analyser->pending_count = 0;
-            active = analyser->active_request;
+            analyzer->pending_count = 0;
+            active = analyzer->active_request;
         }
 
         // Análise das requisições
         for (int i = 0; i < VEHICLE_COUNT; i++) {
-            mutex_lock(analyser->slot_mutex[i]);
+            mutex_lock(analyzer->slot_mutex[i]);
 
-            MovementRequest *request = &analyser->requests[active][i];
+            MovementRequest *request = &analyzer->requests[active][i];
 
             // Se o slot não está pendente, destrava e pula o veículo
             if (request->status != REQUEST_PENDING) {
-                mutex_unlock(analyser->slot_mutex[i]);
+                mutex_unlock(analyzer->slot_mutex[i]);
                 continue;
             }
 
@@ -251,8 +251,8 @@ void *analyser_update(void *analyser_args) {
             }
 
             // Acorda o veículo correspondente e libera o seu slot mutex
-            condvar_signal(analyser->slot_cond[i]);
-            mutex_unlock(analyser->slot_mutex[i]);
+            condvar_signal(analyzer->slot_cond[i]);
+            mutex_unlock(analyzer->slot_mutex[i]);
         }
 
         // Dorme e espera o próximo tick
@@ -263,9 +263,9 @@ void *analyser_update(void *analyser_args) {
     return NULL;
 }
 
-RequestStatus analyser_get_status(Analyser *analyser, int id) {
-    if (!analyser) {
-        LOG("Error: parameter 'analyser' is NULL.");
+RequestStatus analyzer_get_status(Analyzer *analyzer, int id) {
+    if (!analyzer) {
+        LOG("Error: parameter 'analyzer' is NULL.");
         return REQUEST_EMPTY;
     }
 
@@ -275,22 +275,22 @@ RequestStatus analyser_get_status(Analyser *analyser, int id) {
         return REQUEST_EMPTY;
     }
 
-    const int active = analyser->active_request;
+    const int active = analyzer->active_request;
     RequestStatus status;
 
-    LOCK (analyser->slot_mutex[id]) {
-        status = analyser->requests[active][id].status;
+    LOCK (analyzer->slot_mutex[id]) {
+        status = analyzer->requests[active][id].status;
     }
 
     return status;
 }
 
-MovementRequest *analyser_get_previous_requests(Analyser *analyser) {
-    if (!analyser) {
-        LOG("Error: parameter 'analyser' is NULL.");
+MovementRequest *analyzer_get_previous_requests(Analyzer *analyzer) {
+    if (!analyzer) {
+        LOG("Error: parameter 'analyzer' is NULL.");
         return NULL;
     }
 
-    const int inactive = 1 - analyser->active_request;
-    return analyser->requests[inactive];
+    const int inactive = 1 - analyzer->active_request;
+    return analyzer->requests[inactive];
 }

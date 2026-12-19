@@ -11,8 +11,8 @@
 #include "thread.h"
 #include "clock.h"
 #include "debug.h"
-#include "analyser.h"
-#include "traffic_light.h"
+#include "analyzer.h"
+#include "signals.h"
 
 /**
  * @internal
@@ -163,8 +163,8 @@ void *clock_update(void *clock_args) {
 
     const ClockArgs *args = (ClockArgs *)clock_args;
 
-    if (!args->analyser) {
-        LOG("Error: thread argument 'analyser' is NULL.");
+    if (!args->analyzer) {
+        LOG("Error: thread argument 'analyzer' is NULL.");
         return NULL;
     }
 
@@ -173,14 +173,14 @@ void *clock_update(void *clock_args) {
         return NULL;
     }
 
-    if (!args->traffic_light) {
-        LOG("Error: thread argument 'traffic_light' is NULL.");
+    if (!args->signals) {
+        LOG("Error: thread argument 'signals' is NULL.");
         return NULL;
     }
 
     Clock *clock = args->clock;
-    Analyser *analyser = args->analyser;
-    TrafficLight *traffic_light = args->traffic_light;
+    Analyzer *analyzer = args->analyzer;
+    Signals *signals = args->signals;
 
     for (size_t t = 0; t < clock->total_ticks; t++) {
         LOCK (clock->mutex) {
@@ -188,8 +188,8 @@ void *clock_update(void *clock_args) {
                 condvar_wait(clock->cond_clock, clock->mutex);
             }
 
-            analyser_swap_buffers(analyser);
-            traffic_light_swap_buffers(traffic_light);
+            analyzer_swap_buffers(analyzer);
+            signals_swap_buffers(signals);
             clock->completed_count = 0;
             clock->current_tick++;
 

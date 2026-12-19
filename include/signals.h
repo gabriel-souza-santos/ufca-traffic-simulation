@@ -1,5 +1,5 @@
 /**
- * @file traffic_light.h
+ * @file signals.h
  * @brief Definição da interface dos semáforos e controle de interseções.
  *
  * Este módulo gerencia o estado das luzes de trânsito nas interseções da
@@ -9,8 +9,8 @@
  *
  * @date 2026-07-03
  */
-#ifndef URBAN_TRAFFIC_TRAFFIC_LIGHT_H
-#define URBAN_TRAFFIC_TRAFFIC_LIGHT_H
+#ifndef URBAN_TRAFFIC_SIGNALS_H
+#define URBAN_TRAFFIC_SIGNALS_H
 
 #include "clock.h"
 #include "fleet.h"
@@ -26,10 +26,10 @@
  *
  * Deve ser sempre usado por meio de um ponteiro:
  * @code{.c}
- * TrafficLight *traffic_light;
+ * Signals *signals;
  * @endcode
  */
-typedef struct TrafficLight TrafficLight;
+typedef struct Signals Signals;
 
 /**
  * @brief Associa uma célula de espera (TILE_WAIT) à direção de fluxo que
@@ -40,7 +40,7 @@ typedef struct TrafficLight TrafficLight;
  * controla, permitindo que o semáforo abra ou feche eixos independentemente.
  */
 typedef struct {
-    Coord position;         /**< Coordenada da célula TILE_WAIT no mapa. */
+    MapCoord position;      /**< Coordenada da célula TILE_WAIT no mapa. */
     Direction direction;    /**< Direção do fluxo que aguarda nesta célula. */
 } WaitPoint;
 
@@ -63,9 +63,9 @@ typedef struct {
 typedef struct {
     Map *map;                     /**< Mapa da simulação. */
     Clock *clock;                 /**< Relógio global da simulação. */
-    TrafficLight *traffic_light;  /**< Instância do semáforo a ser gerenciada. */
+    Signals *signals;             /**< Instância do semáforo a ser gerenciada. */
     Fleet *fleet;                 /**< Frota de veículos, usado para consultar a ambulância. */
-} TrafficLightArgs;
+} SignalsArgs;
 
 /**
  * @brief Representa os possíveis estados de uma luz de trânsito.
@@ -88,17 +88,17 @@ typedef enum {
  * @brief Representa o estado (posição + cor) de uma única luz em um snapshot.
  */
 typedef struct {
-    Coord position;
+    MapCoord position;
     TrafficLightColor color;
-} TrafficLightSnapshot;
+} SignalsSnapshot;
 
 /**
  * @brief Buffer completo contendo o snapshot de todas as luzes da simulação.
  */
 typedef struct {
-    TrafficLightSnapshot *lights;
+    SignalsSnapshot *lights;
     int light_count;
-} TrafficLightBuffer;
+} SignalsBuffer;
 
 /** @} */
 
@@ -115,15 +115,15 @@ typedef struct {
  *                      controladas por este semáforo.
  * @return Ponteiro para a nova instância, ou NULL em caso de falha.
  */
-TrafficLight *traffic_light_new(const Map *map, int num, Intersection *intersections);
+Signals *signals_new(const Map *map, int num, Intersection *intersections);
 
 /**
  * @brief Destrói a instância do semáforo e libera todos os recursos
  *        associados.
  *
- * @param traffic_light Ponteiro para o semáforo a ser destruído.
+ * @param signals Ponteiro para o semáforo a ser destruído.
  */
-void traffic_light_destroy(TrafficLight *traffic_light);
+void signals_destroy(Signals *signals);
 
 /**
  * @brief Rotina principal da thread do semáforo, responsável por atualizar
@@ -149,11 +149,11 @@ void traffic_light_destroy(TrafficLight *traffic_light);
  * @note Nenhuma transição direta RED → GREEN é realizada; YELLOW é sempre
  *       o estado intermediário, inclusive em situações de prioridade.
  *
- * @param args Ponteiro para TrafficLightArgs, passado como void* pela API
+ * @param args Ponteiro para SignalsArgs, passado como void* pela API
  *             Pthreads.
  * @return NULL, respeitando a assinatura padrão exigida pela API Pthreads.
  */
-void *traffic_light_update(void *args);
+void *signals_update(void *args);
 
 /**
  * @brief Retorna a cor atual da luz associada a uma célula de espera.
@@ -162,28 +162,28 @@ void *traffic_light_update(void *args);
  * alguma das interseções gerenciadas por este semáforo. Caso a coordenada
  * não esteja mapeada ou seja inválida, retorna TRAFFIC_LIGHT_NONE.
  *
- * @param traffic_light Ponteiro para a instância do semáforo.
+ * @param signals Ponteiro para a instância do semáforo.
  * @param position Coordenada da célula de espera (TILE_WAIT) a consultar.
  * @return A cor atual da luz naquela posição, ou TRAFFIC_LIGHT_NONE se
  *         a posição não estiver mapeada.
  */
-TrafficLightColor traffic_light_get_color(TrafficLight *traffic_light, Coord position);
+TrafficLightColor signals_get_color(Signals *signals, MapCoord position);
 
 /**
  * @brief Retorna o último estado validado das luzes (buffer inativo),
  *        para uso exclusivo da thread de renderização.
  *
- * @param traffic_light Ponteiro para o controlador global de semáforos.
+ * @param signals Ponteiro para o controlador global de semáforos.
  * @return Ponteiro para o buffer inativo, ou NULL em caso de erro.
  */
-const TrafficLightBuffer *traffic_light_get_last_state(TrafficLight *traffic_light);
+const SignalsBuffer *signals_get_last_state(Signals *signals);
 
 /**
  * @brief Publica o estado atual das luzes no buffer ativo e troca os
  *        buffers de forma segura e sincronizada.
  *
- * @param traffic_light Ponteiro para o controlador global de semáforos.
+ * @param signals Ponteiro para o controlador global de semáforos.
  */
-void traffic_light_swap_buffers(TrafficLight *traffic_light);
+void signals_swap_buffers(Signals *signals);
 
-#endif // URBAN_TRAFFIC_TRAFFIC_LIGHT_H
+#endif // URBAN_TRAFFIC_SIGNALS_H

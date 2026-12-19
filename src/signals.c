@@ -1,5 +1,5 @@
 /**
- * @file traffic_light.c
+ * @file signals.c
  * @brief Implementação do controlador global de semáforos.
  *
  * Este módulo gerencia todas as interseções da malha viária,
@@ -20,7 +20,7 @@
 
 #include "fleet.h"
 #include "thread.h"
-#include "traffic_light.h"
+#include "signals.h"
 #include "clock.h"
 #include "map.h"
 #include "vehicle.h"
@@ -51,7 +51,7 @@ typedef struct {
     WaitPoint wait_point;
     TrafficLightColor current;
     TrafficLightColor target;
-} TrafficLightState;
+} SignalsState;
 
 /**
  * @internal
@@ -60,7 +60,7 @@ typedef struct {
 typedef enum {
     PHASE_GREEN,
     PHASE_YELLOW
-} TrafficLightPhase;
+} SignalsPhase;
 
 
 /**
@@ -77,34 +77,34 @@ typedef enum {
  * @internal
  * @brief Implementação concreta do controlador global.
  */
-struct TrafficLight {
+struct Signals {
     Intersection *intersections;    /**< Todas as interseções cadastradas. */
     int intersection_count;         /**< Quantidade de interseções.*/
 
-    TrafficLightState *lights;      /**< Vetor contendo todas as luzes. */
+    SignalsState *lights;           /**< Vetor contendo todas as luzes. */
     int light_count;                /**< Número total de luzes. */
     Mutex *mutex;                   /**< Exclusão mútua para acesso às luzes.*/
 
-    TrafficLightPhase phase;        /**< Fase atual da máquina de estados. */
+    SignalsPhase phase;             /**< Fase atual da máquina de estados. */
     int phase_ticks;                /**< Contador regressivo da fase atual. */
     size_t last_tick;               /**< Último tick processado.*/
     Axis current_axis;              /**< Eixo atualmente liberado.*/
 
-    TrafficLightBuffer buffers[2];  /**< buffers[0] e buffers[1]: um ativo (escrita), um inativo (leitura). */
+    SignalsBuffer buffers[2];       /**< buffers[0] e buffers[1]: um ativo (escrita), um inativo (leitura). */
     int active_buffer;              /**< ID do buffer ativo */
 };
 
 static bool is_horizontal(Direction direction);
 
-static void update_targets(const TrafficLight *traffic_light, Coord priority);
+static void update_targets(const Signals *signals, MapCoord priority);
 
-static void transition_light(TrafficLightState *light_state);
+static void transition_light(SignalsState *light_state);
 
-static void update_cycle(TrafficLight *traffic_light);
+static void update_cycle(Signals *signals);
 
-static int find_light(const TrafficLight *traffic_light, Coord position);
+static int find_light(const Signals *signals, MapCoord position);
 
-static void publish_state(const TrafficLight *traffic_light);
+static void publish_state(const Signals *signals);
 
 /**
  * @brief Cria e inicializa uma nova instância do controlador de semáforos.
@@ -128,9 +128,9 @@ static void publish_state(const TrafficLight *traffic_light);
 
  * @retval NULL Falha na validação dos parâmetros.
  * @retval NULL Falha na alocação de memória.
- * @retval TrafficLight* Ponteiro para o controlador inicializado.
+ * @retval Signals* Ponteiro para o controlador inicializado.
  */
-TrafficLight *traffic_light_new(const Map *map, const int num, Intersection *intersections) {
+Signals *signals_new(const Map *map, const int num, Intersection *intersections) {
     if (!intersections) {
         LOG("Error: parameter 'intersections' cannot be NULL.");
         return NULL;
@@ -145,10 +145,10 @@ TrafficLight *traffic_light_new(const Map *map, const int num, Intersection *int
      * Esta estrutura armazenará todas as informações necessárias para o
      * gerenciamento dos semáforos durante toda a execução da simulação.
      */
-    TrafficLight *traffic_light = malloc(sizeof(TrafficLight));
+    Signals *signals = malloc(sizeof(Signals));
 
-    if (traffic_light == NULL) {
-        LOG("Error: failed to allocate memory for 'traffic_light'.");
+    if (signals == NULL) {
+        LOG("Error: failed to allocate memory for 'signals'.");
         return NULL;
     }
 
@@ -157,31 +157,31 @@ TrafficLight *traffic_light_new(const Map *map, const int num, Intersection *int
      * contadores e demais atributos iniciem em um estado conhecido antes
      * de serem configurados individualmente.
      */
-    memset(traffic_light, 0, sizeof(TrafficLight));
+    memset(signals, 0, sizeof(Signals));
 
     for (int i = 0; i < num; i++) {
         for (int j = 0; j < intersections[i].count; j++) {
-            const Coord tile_position = intersections[i].wait_points[j].position;
+            const MapCoord tile_position = intersections[i].wait_points[j].position;
             const TileType tile_type = map_get_tile_type(map, tile_position);
             if (tile_type != TILE_WAIT) {
                 LOG("Error: wait points must be 'TILE_WAIT'.'");
-                free(traffic_light);
+                free(signals);
                 return NULL;
             }
 
         }
     }
-    traffic_light->intersections = intersections;
-    traffic_light->intersection_count = num;
+    signals->intersections = intersections;
+    signals->intersection_count = num;
 
     /*
      * O controlador poderá ser acessado simultaneamente pela thread dos
      * semáforos e pelas threads dos veículos. O mutex garante exclusão
      * mútua durante essas operações.
      */
-    traffic_light->mutex = mutex_new();
-    if (!traffic_light->mutex) {
-        free(traffic_light);
+    signals->mutex = mutex_new();
+    if (!signals->mutex) {
+        free(signals);
         return NULL;
     }
 
@@ -191,18 +191,18 @@ TrafficLight *traffic_light_new(const Map *map, const int num, Intersection *int
      * basta somar a quantidade de WaitPoints existentes em todas as
      * interseções cadastradas.
      */
-    traffic_light->light_count = 0;
+    signals->light_count = 0;
 
     for (int i = 0; i < num; i++) {
-        traffic_light->light_count += intersections[i].count;
+        signals->light_count += intersections[i].count;
     }
 
-    traffic_light->lights = malloc(traffic_light->light_count * sizeof(TrafficLightState));
+    signals->lights = malloc(signals->light_count * sizeof(SignalsState));
 
-    if (traffic_light->lights == NULL) {
-        LOG("Error: failed to allocate memory fo 'traffic_light->lights'.");
-        mutex_destroy(traffic_light->mutex);
-        free(traffic_light);
+    if (signals->lights == NULL) {
+        LOG("Error: failed to allocate memory fo 'signals->lights'.");
+        mutex_destroy(signals->mutex);
+        free(signals);
         return NULL;
     }
 
@@ -210,7 +210,7 @@ TrafficLight *traffic_light_new(const Map *map, const int num, Intersection *int
      * Inicializa individualmente todas as luzes da simulação.
      *
      * Cada WaitPoint origina exatamente uma estrutura
-     * TrafficLightState. O estado inicial depende do eixo ao qual a
+     * SignalsState. O estado inicial depende do eixo ao qual a
      * direção pertence.
      *
      * - Horizontal → GREEN
@@ -221,14 +221,14 @@ TrafficLight *traffic_light_new(const Map *map, const int num, Intersection *int
     for (int i = 0; i < num; i++) {
         for (int j = 0; j < intersections[i].count; j++) {
             const WaitPoint wait_point = intersections[i].wait_points[j];
-            traffic_light->lights[index].wait_point = wait_point;
+            signals->lights[index].wait_point = wait_point;
 
             if (is_horizontal(wait_point.direction)) {
-                traffic_light->lights[index].current = TRAFFIC_LIGHT_GREEN;
-                traffic_light->lights[index].target  = TRAFFIC_LIGHT_GREEN;
+                signals->lights[index].current = TRAFFIC_LIGHT_GREEN;
+                signals->lights[index].target  = TRAFFIC_LIGHT_GREEN;
             } else {
-                traffic_light->lights[index].current = TRAFFIC_LIGHT_RED;
-                traffic_light->lights[index].target  = TRAFFIC_LIGHT_RED;
+                signals->lights[index].current = TRAFFIC_LIGHT_RED;
+                signals->lights[index].target  = TRAFFIC_LIGHT_RED;
             }
 
             index++;
@@ -242,10 +242,10 @@ TrafficLight *traffic_light_new(const Map *map, const int num, Intersection *int
      * ticks é configurado para determinar quanto tempo essa fase deverá
      * permanecer ativa antes da primeira transição.
      */
-    traffic_light->phase = PHASE_GREEN;
-    traffic_light->phase_ticks = GREEN_TIME;
-    traffic_light->current_axis = AXIS_HORIZONTAL;
-    traffic_light->last_tick = 0;
+    signals->phase = PHASE_GREEN;
+    signals->phase_ticks = GREEN_TIME;
+    signals->current_axis = AXIS_HORIZONTAL;
+    signals->last_tick = 0;
 
 
     /* Inicializa o double buffer de renderização.
@@ -256,31 +256,31 @@ TrafficLight *traffic_light_new(const Map *map, const int num, Intersection *int
      * inativo (índice 1) já nasce com um estado válido para o caso de a
      * renderização ocorrer antes do primeiro swap. */
     for (int b = 0; b < 2; b++) {
-        traffic_light->buffers[b].lights =
-            malloc(traffic_light->light_count * sizeof(TrafficLightSnapshot));
+        signals->buffers[b].lights =
+            malloc(signals->light_count * sizeof(SignalsSnapshot));
 
-        if (traffic_light->buffers[b].lights == NULL) {
+        if (signals->buffers[b].lights == NULL) {
             LOG("Error: failed to allocate memory for render buffer.");
             for (int k = 0; k < b; k++) {
-                free(traffic_light->buffers[k].lights);
+                free(signals->buffers[k].lights);
             }
-            free(traffic_light->lights);
-            mutex_destroy(traffic_light->mutex);
-            free(traffic_light);
+            free(signals->lights);
+            mutex_destroy(signals->mutex);
+            free(signals);
             return NULL;
         }
 
-        traffic_light->buffers[b].light_count = traffic_light->light_count;
+        signals->buffers[b].light_count = signals->light_count;
 
-        for (int i = 0; i < traffic_light->light_count; i++) {
-            traffic_light->buffers[b].lights[i].position =
-                traffic_light->lights[i].wait_point.position;
-            traffic_light->buffers[b].lights[i].color =
-                traffic_light->lights[i].current;
+        for (int i = 0; i < signals->light_count; i++) {
+            signals->buffers[b].lights[i].position =
+                signals->lights[i].wait_point.position;
+            signals->buffers[b].lights[i].color =
+                signals->lights[i].current;
         }
     }
 
-    return traffic_light;
+    return signals;
 }
 
 
@@ -303,19 +303,19 @@ TrafficLight *traffic_light_new(const Map *map, const int num, Intersection *int
  *
  * Caso o ponteiro recebido seja NULL, nenhuma operação é realizada.
  *
- * @param traffic_light Ponteiro para o controlador a ser destruído.
+ * @param signals Ponteiro para o controlador a ser destruído.
  */
-void traffic_light_destroy(TrafficLight *traffic_light) {
-    if (!traffic_light) {
-        LOG("Error: parameter 'traffic_light' cannot be NULL");
+void signals_destroy(Signals *signals) {
+    if (!signals) {
+        LOG("Error: parameter 'signals' cannot be NULL");
         return;
     }
 
-    free(traffic_light->buffers[0].lights);
-    free(traffic_light->buffers[1].lights);
-    free(traffic_light->lights);
-    mutex_destroy(traffic_light->mutex);
-    free(traffic_light);
+    free(signals->buffers[0].lights);
+    free(signals->buffers[1].lights);
+    free(signals->lights);
+    mutex_destroy(signals->mutex);
+    free(signals);
 }
 
 /**
@@ -339,19 +339,19 @@ void traffic_light_destroy(TrafficLight *traffic_light) {
  * - liberar o mutex;
  * - informar ao relógio que terminou o processamento daquele tick.
  *
- * @param traffic_light_args Ponteiro para TrafficLightArgs.
+ * @param signals_args Ponteiro para SignalsArgs.
  *
  * @return NULL.
  */
-void *traffic_light_update(void *traffic_light_args) {
-    if (!traffic_light_args) {
-        LOG("Error: parameter 'traffic_light_args' cannot be NULL.");
+void *signals_update(void *signals_args) {
+    if (!signals_args) {
+        LOG("Error: parameter 'signals_args' cannot be NULL.");
         return NULL;
     }
-    const TrafficLightArgs *args = (TrafficLightArgs *)traffic_light_args;
+    const SignalsArgs *args = (SignalsArgs *)signals_args;
 
-    if (!args->traffic_light) {
-        LOG("Error: thread argument 'traffic_light' cannot be NULL.");
+    if (!args->signals) {
+        LOG("Error: thread argument 'signals' cannot be NULL.");
         return NULL;
     }
 
@@ -366,7 +366,7 @@ void *traffic_light_update(void *traffic_light_args) {
     }
 
 
-    TrafficLight *traffic_light = args->traffic_light;
+    Signals *signals = args->signals;
     Clock *clock = args->clock;
     Fleet *fleet = args->fleet;
 
@@ -374,21 +374,21 @@ void *traffic_light_update(void *traffic_light_args) {
     for (size_t t = 0; t < total_ticks; t++) {
         const size_t current_tick = clock_get_tick(clock);
 
-        LOCK (traffic_light->mutex) {
+        LOCK (signals->mutex) {
             // Captura a coordenada de prioridade ativa da ambulância
-            const Coord priority = fleet_get_priority_coord(fleet);
+            const MapCoord priority = fleet_get_priority_coord(fleet);
 
             // Passa a coordenada capturada para a atualização de alvos
-            update_targets(traffic_light, priority);
+            update_targets(signals, priority);
 
             // Executa uma etapa da máquina de estados.
-            update_cycle(traffic_light);
+            update_cycle(signals);
 
             // Registra o último tick processado.
-            traffic_light->last_tick = current_tick;
+            signals->last_tick = current_tick;
         }
 
-        publish_state(traffic_light);
+        publish_state(signals);
         clock_signal(clock, current_tick);
     }
 
@@ -410,15 +410,15 @@ void *traffic_light_update(void *traffic_light_args) {
  * Caso a posição informada não corresponda a nenhum WaitPoint cadastrado,
  * a função retorna TRAFFIC_LIGHT_NONE.
  *
- * @param traffic_light Ponteiro para o controlador global de semáforos.
+ * @param signals Ponteiro para o controlador global de semáforos.
  * @param position Coordenada da célula WAIT cuja luz será consultada.
  *
  * @return A cor atualmente exibida pelo semáforo.
  */
 
-TrafficLightColor traffic_light_get_color(TrafficLight *traffic_light, const Coord position) {
-    if (traffic_light == NULL) {
-        LOG("Error: parameter 'traffic_light' cannot be NULL.");
+TrafficLightColor signals_get_color(Signals *signals, const MapCoord position) {
+    if (signals == NULL) {
+        LOG("Error: parameter 'signals' cannot be NULL.");
         return TRAFFIC_LIGHT_NONE;
     }
 
@@ -426,21 +426,21 @@ TrafficLightColor traffic_light_get_color(TrafficLight *traffic_light, const Coo
      * luzes simultaneamente. O mutex garante que a leitura seja realizada
      * de forma consistente. */
     TrafficLightColor color;
-    LOCK (traffic_light->mutex) {
+    LOCK (signals->mutex) {
         /* Procura a luz correspondente à posição informada.
-         * A busca percorre o vetor de TrafficLightState até encontrar o
+         * A busca percorre o vetor de SignalsState até encontrar o
          * WaitPoint associado à coordenada recebida. */
-        const int index = find_light(traffic_light, position);
+        const int index = find_light(signals, position);
 
         if (index == -1) {
-            mutex_unlock(traffic_light->mutex);
+            mutex_unlock(signals->mutex);
             return TRAFFIC_LIGHT_NONE;
         }
 
         /* Obtém a cor atualmente exibida pela luz encontrada.
          * O campo current representa exatamente a cor observada pelos
          * veículos durante o tick atual da simulação. */
-        color = traffic_light->lights[index].current;
+        color = signals->lights[index].current;
     }
 
     return color;
@@ -461,15 +461,15 @@ TrafficLightColor traffic_light_get_color(TrafficLight *traffic_light, const Coo
  * renderizador), e o antigo buffer inativo passa a ser o novo buffer
  * ativo, pronto para receber a escrita do próximo tick.
  *
- * @param traffic_light Ponteiro para o controlador global de semáforos.
+ * @param signals Ponteiro para o controlador global de semáforos.
  */
-void traffic_light_swap_buffers(TrafficLight *traffic_light) {
-    if (!traffic_light) {
-        LOG("Error: parameter 'traffic_light' cannot be NULL.");
+void signals_swap_buffers(Signals *signals) {
+    if (!signals) {
+        LOG("Error: parameter 'signals' cannot be NULL.");
         return;
     }
 
-    traffic_light->active_buffer = 1 - traffic_light->active_buffer;
+    signals->active_buffer = 1 - signals->active_buffer;
 }
 
 /**
@@ -483,17 +483,17 @@ void traffic_light_swap_buffers(TrafficLight *traffic_light) {
  * de barreira sincronizada pelo clock em que o swap acontece. Por isso
  * não é necessário nenhum lock para acessá-lo.
  *
- * @param traffic_light Ponteiro para o controlador global de semáforos.
+ * @param signals Ponteiro para o controlador global de semáforos.
  * @return Ponteiro constante para o buffer inativo, ou NULL em caso de
  *         erro.
  */
-const TrafficLightBuffer *traffic_light_get_last_state(TrafficLight *traffic_light) {
-    if (!traffic_light) {
-        LOG("Error: parameter 'traffic_light' cannot be NULL.");
+const SignalsBuffer *signals_get_last_state(Signals *signals) {
+    if (!signals) {
+        LOG("Error: parameter 'signals' cannot be NULL.");
         return NULL;
     }
 
-    return &traffic_light->buffers[1 - traffic_light->active_buffer];
+    return &signals->buffers[1 - signals->active_buffer];
 }
 
 /**
@@ -550,16 +550,16 @@ static bool is_horizontal(const Direction direction) {
  * Caso exista prioridade para uma ambulância(TODO), esta lógica poderá ser
  * substituída temporariamente para liberar o eixo correspondente.
  *
- * @param traffic_light Ponteiro para o controlador de semáforos.
+ * @param signals Ponteiro para o controlador de semáforos.
  * @param priority Coodenada de prioridade
  */
-static void update_targets(const TrafficLight *traffic_light, const Coord priority) {
+static void update_targets(const Signals *signals, const MapCoord priority) {
     // Define os alvos padrão baseados no ciclo normal da máquina de estados
-    for (int i = 0; i < traffic_light->light_count; i++) {
-        TrafficLightState *light = &traffic_light->lights[i];
+    for (int i = 0; i < signals->light_count; i++) {
+        SignalsState *light = &signals->lights[i];
 
         if (is_horizontal(light->wait_point.direction) ==
-            (traffic_light->current_axis == AXIS_HORIZONTAL)) {
+            (signals->current_axis == AXIS_HORIZONTAL)) {
             light->target = TRAFFIC_LIGHT_GREEN;
             } else {
                 light->target = TRAFFIC_LIGHT_RED;
@@ -573,8 +573,8 @@ static void update_targets(const TrafficLight *traffic_light, const Coord priori
     const bool has_priority_y = priority.y != NULL_COORD.y;
 
     if (has_priority_x || has_priority_y) {
-        for (int i = 0; i < traffic_light->light_count; i++) {
-            TrafficLightState *light = &traffic_light->lights[i];
+        for (int i = 0; i < signals->light_count; i++) {
+            SignalsState *light = &signals->lights[i];
 
             /* Se a ambulância está travada/avançando em um X fixo (via vertical)
              * ou em um Y fixo (via horizontal), força a abertura de todas as luzes
@@ -611,7 +611,7 @@ static void update_targets(const TrafficLight *traffic_light, const Coord priori
  *
  * @param light_state Ponteiro para o estado da luz que será atualizado.
  */
-static void transition_light(TrafficLightState *light_state) {
+static void transition_light(SignalsState *light_state) {
     if (!light_state) {
         LOG("Error: parameter 'light_state' cannot be NULL.");
         return;
@@ -668,28 +668,28 @@ static void transition_light(TrafficLightState *light_state) {
  * Após definir a nova fase, uma etapa da máquina de estados é aplicada a
  * todas as luzes da simulação por meio de transition_light().
  *
- * @param traffic_light Controlador global dos semáforos.
+ * @param signals Controlador global dos semáforos.
  */
-static void update_cycle(TrafficLight *traffic_light) {
+static void update_cycle(Signals *signals) {
     /* Consome um tick da fase atual.
      * Cada fase (GREEN ou YELLOW) permanece ativa durante um número
      * determinado de ticks. A cada chamada desta função, um tick é
      * consumido. */
-    traffic_light->phase_ticks--;
+    signals->phase_ticks--;
 
     /*  Caso ainda exista tempo restante, nenhuma alteração na máquina de
      * estados é realizada durante este tick. */
-    if (traffic_light->phase_ticks > 0) {
+    if (signals->phase_ticks > 0) {
         return;
     }
 
-    switch (traffic_light->phase) {
+    switch (signals->phase) {
         /* Final do período verde.
          * O eixo atualmente aberto permanecerá amarelo durante alguns
          * ticks antes de ser completamente fechado. */
         case PHASE_GREEN:
-            traffic_light->phase = PHASE_YELLOW;
-            traffic_light->phase_ticks = YELLOW_TIME;
+            signals->phase = PHASE_YELLOW;
+            signals->phase_ticks = YELLOW_TIME;
             break;
 
         /* Final do período amarelo.
@@ -699,14 +699,14 @@ static void update_cycle(TrafficLight *traffic_light) {
          * - inicia-se um novo período verde. */
         case PHASE_YELLOW:
 
-            if (traffic_light->current_axis == AXIS_HORIZONTAL) {
-                traffic_light->current_axis = AXIS_VERTICAL;
+            if (signals->current_axis == AXIS_HORIZONTAL) {
+                signals->current_axis = AXIS_VERTICAL;
             } else {
-                traffic_light->current_axis = AXIS_HORIZONTAL;
+                signals->current_axis = AXIS_HORIZONTAL;
             }
 
-            traffic_light->phase = PHASE_GREEN;
-            traffic_light->phase_ticks = GREEN_TIME;
+            signals->phase = PHASE_GREEN;
+            signals->phase_ticks = GREEN_TIME;
 
             break;
     }
@@ -715,8 +715,8 @@ static void update_cycle(TrafficLight *traffic_light) {
      * Cada luz executa exatamente uma etapa da máquina de estados,
      * aproximando a sua cor atual da cor alvo calculada anteriormente.
      */
-    for (int i = 0; i < traffic_light->light_count; i++) {
-        transition_light(&traffic_light->lights[i]);
+    for (int i = 0; i < signals->light_count; i++) {
+        transition_light(&signals->lights[i]);
     }
 }
 
@@ -734,17 +734,17 @@ static void update_cycle(TrafficLight *traffic_light) {
  * encontrada.
  *
  * Esta função é utilizada internamente pelo módulo para converter uma
- * coordenada do mapa no índice da estrutura TrafficLightState
+ * coordenada do mapa no índice da estrutura SignalsState
  * correspondente.
  *
- * @param traffic_light Ponteiro para o controlador global de semáforos.
+ * @param signals Ponteiro para o controlador global de semáforos.
  * @param position Coordenada da célula WAIT a ser localizada.
  *
  * @retval >= 0 Índice da luz encontrada no vetor de luzes.
  * @retval -1 Não existe nenhuma luz associada à coordenada informada.
  */
-static int find_light(const TrafficLight *traffic_light, Coord position) {
-    if (traffic_light == NULL) {
+static int find_light(const Signals *signals, MapCoord position) {
+    if (signals == NULL) {
         return -1;
     }
 
@@ -752,16 +752,16 @@ static int find_light(const TrafficLight *traffic_light, Coord position) {
      * O controlador mantém um vetor linear contendo o estado de todos os
      * semáforos da simulação. Cada elemento corresponde a um único
      * WaitPoint existente na malha viária. */
-    for (int i = 0; i < traffic_light->light_count; i++) {
+    for (int i = 0; i < signals->light_count; i++) {
         /* Verifica se a posição da luz coincide com a coordenada
          * procurada. A comparação é realizada utilizando as componentes X e Y da
          * coordenada. Havendo igualdade em ambas, a luz correspondente foi
          * encontrada.
          */
-        if (traffic_light->lights[i].wait_point.position.x == position.x &&
-            traffic_light->lights[i].wait_point.position.y == position.y) {
+        if (signals->lights[i].wait_point.position.x == position.x &&
+            signals->lights[i].wait_point.position.y == position.y) {
             /* O índice retornado poderá ser utilizado para acessar
-             * diretamente a estrutura TrafficLightState correspondente.
+             * diretamente a estrutura SignalsState correspondente.
              */
             return i;
         }
@@ -781,16 +781,16 @@ static int find_light(const TrafficLight *traffic_light, Coord position) {
  * garantir que a cópia reflita um estado consistente de lights[].
  *
  * Esta função apenas escreve no buffer; a troca de qual buffer está
- * ativo é feita separadamente por traffic_light_swap_buffers, chamada
+ * ativo é feita separadamente por signals_swap_buffers, chamada
  * pelo clock no ponto de barreira da simulação.
  *
- * @param traffic_light Ponteiro para o controlador global de semáforos.
+ * @param signals Ponteiro para o controlador global de semáforos.
  */
-static void publish_state(const TrafficLight *traffic_light) {
-    const TrafficLightBuffer *active = &traffic_light->buffers[traffic_light->active_buffer];
+static void publish_state(const Signals *signals) {
+    const SignalsBuffer *active = &signals->buffers[signals->active_buffer];
 
-    for (int i = 0; i < traffic_light->light_count; i++) {
-        active->lights[i].position = traffic_light->lights[i].wait_point.position;
-        active->lights[i].color = traffic_light->lights[i].current;
+    for (int i = 0; i < signals->light_count; i++) {
+        active->lights[i].position = signals->lights[i].wait_point.position;
+        active->lights[i].color = signals->lights[i].current;
     }
 }

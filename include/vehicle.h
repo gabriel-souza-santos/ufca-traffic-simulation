@@ -25,7 +25,7 @@
 /** @{ */
 
 // Forward declaration
-typedef struct TrafficLight TrafficLight;
+typedef struct Signals Signals;
 
 /**
  * @brief Classifica o papel e a velocidade de cada veículo na simulação.
@@ -107,11 +107,11 @@ void vehicle_destroy(Vehicle *vehicle);
  * @param vehicle Veículo que deseja se mover.
  * @param map Mapa da simulação.
  * @param clock Relógio global, usado para consultar o tick atual.
- * @param traffic_light Controlador de semáforos.
+ * @param signals Controlador de semáforos.
  * @return Requisição com status @c REQUEST_PENDING pronta para o Analisador.
  */
 MovementRequest vehicle_plan_move(const Vehicle *vehicle, const Map *map,
-                                  const Clock *clock, TrafficLight *traffic_light);
+                                  const Clock *clock, Signals *signals);
 
 /**
  * @brief Aplica um movimento já aprovado pelo Analisador.
@@ -126,7 +126,7 @@ MovementRequest vehicle_plan_move(const Vehicle *vehicle, const Map *map,
  * @param map Mapa usado para derivar a nova direção.
  * @param target Nova posição.
  */
-void vehicle_move_to(Vehicle *vehicle, const Map *map, Coord target);
+void vehicle_move_to(Vehicle *vehicle, const Map *map, MapCoord target);
 
 /**
  * @brief Deriva a coordenada de prioridade de passagem a partir do estado
@@ -142,13 +142,13 @@ void vehicle_move_to(Vehicle *vehicle, const Map *map, Coord target);
  * @param vehicle Ponteiro para o veículo.
  * @return Coordenada (possivelmente parcial) de prioridade.
  */
-Coord vehicle_priority_coord(const Vehicle *vehicle);
+MapCoord vehicle_priority_coord(const Vehicle *vehicle);
 
 /** @brief Retorna o identificador do veículo, ou -1 se @p vehicle for NULL. */
 int vehicle_get_id(const Vehicle *vehicle);
 
 /** @brief Retorna a posição atual do veículo, ou NULL_COORD se NULL. */
-Coord vehicle_get_position(const Vehicle *vehicle);
+MapCoord vehicle_get_position(const Vehicle *vehicle);
 
 /** @brief Retorna o tipo do veículo, ou NO_VEHICLE se NULL. */
 VehicleType vehicle_get_type(const Vehicle *vehicle);

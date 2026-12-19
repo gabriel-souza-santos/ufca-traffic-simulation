@@ -40,7 +40,7 @@ struct Fleet {
     VehicleContext *contexts; /**< Um contexto por thread. */
     Thread **threads;         /**< Uma thread por veículo (NULL fora de execução). */
     Mutex *mutex;             /**< Protege posição/direção dos veículos e priority_coord. */
-    Coord priority_coord;     /**< Estado global: prioridade de passagem da ambulância. */
+    MapCoord priority_coord;  /**< Estado global: prioridade de passagem da ambulância. */
     bool running;             /**< true entre fleet_start e fleet_join. */
 };
 
@@ -50,11 +50,11 @@ struct Fleet {
  * ============================================================================
  */
 
-static bool is_valid_coord(const Coord coord) {
+static bool is_valid_coord(const MapCoord coord) {
     return coord.x != NULL_COORD.x || coord.y != NULL_COORD.y;
 }
 
-static bool same_coord(const Coord a, const Coord b) {
+static bool same_coord(const MapCoord a, const MapCoord b) {
     return a.x == b.x && a.y == b.y;
 }
 
@@ -68,10 +68,10 @@ static bool same_coord(const Coord a, const Coord b) {
  * recalculado do zero, várias ambulâncias não se sobrescrevem às cegas.
  */
 static void refresh_priority_locked(Fleet *fleet) {
-    Coord result = NULL_COORD;
+    MapCoord result = NULL_COORD;
 
     for (size_t i = 0; i < fleet->count; i++) {
-        const Coord candidate = vehicle_priority_coord(fleet->vehicles[i]);
+        const MapCoord candidate = vehicle_priority_coord(fleet->vehicles[i]);
 
         if (is_valid_coord(candidate)) {
             result = candidate;
@@ -111,11 +111,11 @@ static void *fleet_vehicle_thread(void *arg) {
 
         // Só esta thread escreve no próprio veículo, então ler sem lock é seguro.
         const MovementRequest request = vehicle_plan_move(
-            vehicle, deps->map, deps->clock, deps->traffic_light);
+            vehicle, deps->map, deps->clock, deps->signals);
 
         // Bloqueia a thread do veículo até que o Analisador decida por todos
-        analyser_request(deps->analyser, id, request);
-        const RequestStatus verdict = analyser_get_status(deps->analyser, id);
+        analyzer_request(deps->analyzer, id, request);
+        const RequestStatus verdict = analyzer_get_status(deps->analyzer, id);
 
         if (verdict == REQUEST_APPROVED && !same_coord(request.from, request.to)) {
             LOCK (fleet->mutex) {
@@ -145,7 +145,7 @@ Fleet *fleet_new(const FleetDeps *deps, const size_t vehicle_count) {
         return NULL;
     }
 
-    if (!deps->analyser || !deps->clock || !deps->map || !deps->traffic_light) {
+    if (!deps->analyzer || !deps->clock || !deps->map || !deps->signals) {
         LOG("Error: all 'deps' fields must be non-NULL.");
         return NULL;
     }
@@ -283,7 +283,7 @@ VehicleSnapshot fleet_get_snapshot(const Fleet *fleet, const size_t index) {
     }
 
     int id = VEHICLE_NULL_ID;
-    Coord position = NULL_COORD;
+    MapCoord position = NULL_COORD;
     Direction direction = DIRECTION_NONE;
     VehicleType type = NO_VEHICLE;
 
@@ -304,7 +304,7 @@ VehicleSnapshot fleet_get_snapshot(const Fleet *fleet, const size_t index) {
     };
 }
 
-Coord fleet_get_position(const Fleet *fleet, const size_t index) {
+MapCoord fleet_get_position(const Fleet *fleet, const size_t index) {
     return fleet_get_snapshot(fleet, index).position;
 }
 
@@ -316,8 +316,8 @@ Direction fleet_get_direction(const Fleet *fleet, const size_t index) {
     return fleet_get_snapshot(fleet, index).direction;
 }
 
-Coord fleet_get_priority_coord(const Fleet *fleet) {
-    Coord priority = NULL_COORD;
+MapCoord fleet_get_priority_coord(const Fleet *fleet) {
+    MapCoord priority = NULL_COORD;
 
     if (!fleet) {
         return priority;
