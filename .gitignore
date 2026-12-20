@@ -58,6 +58,7 @@ dkms.conf
 build/
 bin/
 dist/
+.cache/
 
 # IDEs and editors
 .vscode/
