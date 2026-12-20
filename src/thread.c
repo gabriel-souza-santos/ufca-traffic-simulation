@@ -103,7 +103,7 @@ static void *thread_trampoline(void *arg) {
 }
 #endif
 
-Thread *thread_new(void) { return xcalloc(sizeof(Thread)); }
+Thread *thread_create(void) { return xcalloc(sizeof(Thread)); }
 
 void thread_destroy(Thread *thread) {
   if (thread == NULL) {
@@ -176,7 +176,7 @@ struct Mutex {
 #endif
 };
 
-Mutex *mutex_new(void) {
+Mutex *mutex_create(void) {
   Mutex *mutex = xcalloc(sizeof(Mutex));
 #if URBAN_THREAD_BACKEND == URBAN_THREAD_BACKEND_C11
   if (mtx_init(&mutex->handle, mtx_plain) != thrd_success) {
@@ -246,7 +246,7 @@ struct CondVar {
 #endif
 };
 
-CondVar *condvar_new(void) {
+CondVar *condvar_create(void) {
   CondVar *cond = xcalloc(sizeof(CondVar));
 #if URBAN_THREAD_BACKEND == URBAN_THREAD_BACKEND_C11
   if (cnd_init(&cond->handle) != thrd_success) {

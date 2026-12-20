@@ -10,13 +10,13 @@
 
 #include "thread.h"
 #include "simulation.h"
-#include "analyser.h"
-#include "render.h"
+#include "analyzer.h"
+#include "renderer.h"
 #include "map.h"
 #include "fleet.h"
 #include "clock.h"
 #include "debug.h"
-#include "traffic_light.h"
+#include "signals.h"
 
 
 #define PATH_MAP_DATA "res/data/map-data.txt"
@@ -40,17 +40,17 @@
 
 
 struct Simulation {
-    Analyser *analyser;
+    Analyzer *analyzer;
     Clock *clock;
     Map *map;
-    Render *render;
-    TrafficLight *traffic_light;
+    Renderer *renderer;
+    Signals *signals;
     Fleet *fleet;
 
-    Thread *thread_analyser;
+    Thread *thread_analyzer;
     Thread *thread_clock;
-    Thread *thread_render;
-    Thread *thread_traffic_light;
+    Thread *thread_renderer;
+    Thread *thread_signals;
 };
 
 /* ============================================================================
@@ -95,18 +95,18 @@ static void prompt_cli_configuration(size_t *out_ticks, char *out_mode) {
  * @internal
  * @brief Carrega os assets de um veículo agrupando direções que compartilham a mesma arte.
  */
-static void load_vehicle_assets(Render *render, VehicleType type, const char *path_left, const char *path_right) {
-    render_load_vehicle_asset(render, type, DIRECTION_LEFT,  path_left);
-    render_load_vehicle_asset(render, type, DIRECTION_DOWN,  path_left);
-    render_load_vehicle_asset(render, type, DIRECTION_RIGHT, path_right);
-    render_load_vehicle_asset(render, type, DIRECTION_UP,    path_right);
+static void load_vehicle_assets(Renderer *renderer, VehicleType type, const char *path_left, const char *path_right) {
+    renderer_load_vehicle_asset(renderer, type, DIRECTION_LEFT,  path_left);
+    renderer_load_vehicle_asset(renderer, type, DIRECTION_DOWN,  path_left);
+    renderer_load_vehicle_asset(renderer, type, DIRECTION_RIGHT, path_right);
+    renderer_load_vehicle_asset(renderer, type, DIRECTION_UP,    path_right);
 }
 
 /* ============================================================================
  * API Pública
  * ============================================================================ */
 
-Simulation *simulation_new(void) {
+Simulation *simulation_create(void) {
     srand(time(NULL));
     DEBUG_INIT("out/debug.log");
 
@@ -126,12 +126,12 @@ Simulation *simulation_new(void) {
     /* Dimensões da célula dependem do modo de renderização escolhido */
     const size_t tile_width  = (render_mode == 'A') ? 16 : 3;
     const size_t tile_height = (render_mode == 'A') ? 4  : 1;
-    const size_t total_workers = VEHICLE_COUNT + 3; /* analyser, render, traffic_light */
+    const size_t total_workers = VEHICLE_COUNT + 3; /* analyzer, renderer, signals */
 
-    simulation->analyser = analyser_new();
-    simulation->clock = clock_new(total_workers, total_ticks);
-    simulation->map = map_new(PATH_MAP_DATA);
-    simulation->render = render_new(simulation->map, tile_width, tile_height);
+    simulation->analyzer = analyzer_create();
+    simulation->clock = clock_create(total_workers, total_ticks);
+    simulation->map = map_create(PATH_MAP_DATA);
+    simulation->renderer = renderer_create(simulation->map, tile_width, tile_height);
 
     const TileType roads[9] = {
         TILE_ROAD_UP, TILE_ROAD_DOWN, TILE_ROAD_LEFT, TILE_ROAD_RIGHT,
@@ -141,30 +141,30 @@ Simulation *simulation_new(void) {
 
     /* Carregamento condicional de assets baseado na escolha do usuário */
     if (render_mode == 'A') {
-        load_vehicle_assets(simulation->render, AMBULANCE,  PATH_AMBULANCE_LEFT,  PATH_AMBULANCE_RIGHT);
-        load_vehicle_assets(simulation->render, CAR_FAST,   PATH_CAR_FAST_LEFT,   PATH_CAR_FAST_RIGHT);
-        load_vehicle_assets(simulation->render, CAR_MEDIUM, PATH_CAR_MEDIUM_LEFT, PATH_CAR_MEDIUM_RIGHT);
-        load_vehicle_assets(simulation->render, CAR_SLOW,   PATH_CAR_SLOW_LEFT,   PATH_CAR_SLOW_RIGHT);
+        load_vehicle_assets(simulation->renderer, AMBULANCE,  PATH_AMBULANCE_LEFT,  PATH_AMBULANCE_RIGHT);
+        load_vehicle_assets(simulation->renderer, CAR_FAST,   PATH_CAR_FAST_LEFT,   PATH_CAR_FAST_RIGHT);
+        load_vehicle_assets(simulation->renderer, CAR_MEDIUM, PATH_CAR_MEDIUM_LEFT, PATH_CAR_MEDIUM_RIGHT);
+        load_vehicle_assets(simulation->renderer, CAR_SLOW,   PATH_CAR_SLOW_LEFT,   PATH_CAR_SLOW_RIGHT);
 
-        render_load_tile_asset_multi(simulation->render, PATH_TILE_ROAD, roads, 9);
-        render_load_tile_asset(simulation->render, TILE_BLOCKED, PATH_TILE_BLOCKED);
+        renderer_load_tile_asset_multi(simulation->renderer, PATH_TILE_ROAD, roads, 9);
+        renderer_load_tile_asset(simulation->renderer, TILE_BLOCKED, PATH_TILE_BLOCKED);
 
-        render_load_traffic_light_asset(simulation->render, TRAFFIC_LIGHT_RED,    PATH_LIGHT_RED);
-        render_load_traffic_light_asset(simulation->render, TRAFFIC_LIGHT_GREEN,  PATH_LIGHT_GREEN);
-        render_load_traffic_light_asset(simulation->render, TRAFFIC_LIGHT_YELLOW, PATH_LIGHT_YELLOW);
+        renderer_load_signals_asset(simulation->renderer, TRAFFIC_LIGHT_RED,    PATH_LIGHT_RED);
+        renderer_load_signals_asset(simulation->renderer, TRAFFIC_LIGHT_GREEN,  PATH_LIGHT_GREEN);
+        renderer_load_signals_asset(simulation->renderer, TRAFFIC_LIGHT_YELLOW, PATH_LIGHT_YELLOW);
     }
     else { // Modo 'C' - Single Characters
-        render_load_vehicle_asset_all_directions_from_string(simulation->render, AMBULANCE, " A ");
-        render_load_vehicle_asset_all_directions_from_string(simulation->render, CAR_FAST,  " F ");
-        render_load_vehicle_asset_all_directions_from_string(simulation->render, CAR_MEDIUM," M ");
-        render_load_vehicle_asset_all_directions_from_string(simulation->render, CAR_SLOW,  " S ");
+        renderer_load_vehicle_asset_all_directions_from_string(simulation->renderer, AMBULANCE, " A ");
+        renderer_load_vehicle_asset_all_directions_from_string(simulation->renderer, CAR_FAST,  " F ");
+        renderer_load_vehicle_asset_all_directions_from_string(simulation->renderer, CAR_MEDIUM," M ");
+        renderer_load_vehicle_asset_all_directions_from_string(simulation->renderer, CAR_SLOW,  " S ");
 
-        render_load_tile_asset_multi_from_string(simulation->render, " . ", roads, 9);
-        render_load_tile_asset_from_string(simulation->render, TILE_BLOCKED, " # ");
+        renderer_load_tile_asset_multi_from_string(simulation->renderer, " . ", roads, 9);
+        renderer_load_tile_asset_from_string(simulation->renderer, TILE_BLOCKED, " # ");
 
-        render_load_traffic_light_asset_from_string(simulation->render, TRAFFIC_LIGHT_RED,    " r ");
-        render_load_traffic_light_asset_from_string(simulation->render, TRAFFIC_LIGHT_GREEN,  " g ");
-        render_load_traffic_light_asset_from_string(simulation->render, TRAFFIC_LIGHT_YELLOW, " y ");
+        renderer_load_signals_asset_from_string(simulation->renderer, TRAFFIC_LIGHT_RED,    " r ");
+        renderer_load_signals_asset_from_string(simulation->renderer, TRAFFIC_LIGHT_GREEN,  " g ");
+        renderer_load_signals_asset_from_string(simulation->renderer, TRAFFIC_LIGHT_YELLOW, " y ");
     }
 
     /* Mapeamento de Interseções via Compound Literals */
@@ -228,56 +228,56 @@ Simulation *simulation_new(void) {
         },
     };
 
-    simulation->traffic_light = traffic_light_new(simulation->map, 8, intersections);
+    simulation->signals = signals_create(simulation->map, 8, intersections);
 
      const FleetDeps deps = {
-        .analyser = simulation->analyser,
+        .analyzer = simulation->analyzer,
         .clock = simulation->clock,
         .map = simulation->map,
-        .traffic_light = simulation->traffic_light
+        .signals = simulation->signals
     };
-    simulation->fleet = fleet_new(&deps, VEHICLE_COUNT);
+    simulation->fleet = fleet_create(&deps, VEHICLE_COUNT);
 
-    simulation->thread_analyser = thread_new();
-    simulation->thread_clock = thread_new();
-    simulation->thread_render = thread_new();
-    simulation->thread_traffic_light = thread_new();
+    simulation->thread_analyzer = thread_create();
+    simulation->thread_clock = thread_create();
+    simulation->thread_renderer = thread_create();
+    simulation->thread_signals = thread_create();
 
     return simulation;
 }
 
 void simulation_run(Simulation *simulation) {
-    if (!simulation || !simulation->analyser || !simulation->clock ||
-        !simulation->map || !simulation->render || !simulation->traffic_light) {
+    if (!simulation || !simulation->analyzer || !simulation->clock ||
+        !simulation->map || !simulation->renderer || !simulation->signals) {
         LOG("Error: critical simulation components are missing.");
         return;
     }
 
 
-    RenderArgs render_args = {
-        .analyser = simulation->analyser,
+    RendererArgs renderer_args = {
+        .analyzer = simulation->analyzer,
         .clock = simulation->clock,
         .map = simulation->map,
-        .render = simulation->render,
+        .renderer = simulation->renderer,
         .fleet = simulation->fleet,
         .vehicle_count = VEHICLE_COUNT,
-        .traffic_light = simulation->traffic_light,
+        .signals = simulation->signals,
     };
 
-    AnalyserArgs analyser_args = {
-        .analyser = simulation->analyser,
+    AnalyzerArgs analyzer_args = {
+        .analyzer = simulation->analyzer,
         .clock = simulation->clock,
         .map = simulation->map,
     };
 
     ClockArgs clock_args = {
         .clock = simulation->clock,
-        .analyser = simulation->analyser,
-        .traffic_light = simulation->traffic_light,
+        .analyzer = simulation->analyzer,
+        .signals = simulation->signals,
     };
 
-    TrafficLightArgs traffic_light_args = {
-        .traffic_light = simulation->traffic_light,
+    SignalsArgs signals_args = {
+        .signals = simulation->signals,
         .clock = simulation->clock,
         .map = simulation->map,
         .fleet = simulation->fleet,
@@ -287,18 +287,18 @@ void simulation_run(Simulation *simulation) {
 
     /* Disparo das Threads de Controle */
     thread_start(simulation->thread_clock, clock_update, &clock_args);
-    thread_start(simulation->thread_traffic_light, traffic_light_update, &traffic_light_args);
-    thread_start(simulation->thread_analyser, analyser_update, &analyser_args);
-    thread_start(simulation->thread_render, render_update, &render_args);
+    thread_start(simulation->thread_signals, signals_update, &signals_args);
+    thread_start(simulation->thread_analyzer, analyzer_update, &analyzer_args);
+    thread_start(simulation->thread_renderer, renderer_update, &renderer_args);
 
     /* Disparo das Threads dos Veículos */
     fleet_start(simulation->fleet);
 
     /* Sincronização Final */
     thread_join(simulation->thread_clock, NULL);
-    thread_join(simulation->thread_analyser, NULL);
-    thread_join(simulation->thread_traffic_light, NULL);
-    thread_join(simulation->thread_render, NULL);
+    thread_join(simulation->thread_analyzer, NULL);
+    thread_join(simulation->thread_signals, NULL);
+    thread_join(simulation->thread_renderer, NULL);
     fleet_join(simulation->fleet);
 }
 
@@ -306,10 +306,10 @@ void simulation_destroy(Simulation *simulation) {
     if (!simulation) return;
 
     clock_destroy(simulation->clock);
-    analyser_destroy(simulation->analyser);
+    analyzer_destroy(simulation->analyzer);
     map_destroy(simulation->map);
-    render_destroy(simulation->render);
-    traffic_light_destroy(simulation->traffic_light);
+    renderer_destroy(simulation->renderer);
+    signals_destroy(simulation->signals);
     fleet_destroy(simulation->fleet);
 
     free(simulation);

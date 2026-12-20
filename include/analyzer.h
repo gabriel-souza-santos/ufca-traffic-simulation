@@ -1,5 +1,5 @@
 /**
- * @file analyser.h
+ * @file analyzer.h
  *
  * @brief Gerenciamento de requisições de movimentação e
  * prevenção de deadlocks
@@ -7,8 +7,8 @@
  * @date 2026-07-04
  */
 
-#ifndef URBAN_TRAFFIC_ANALYSER_H
-#define URBAN_TRAFFIC_ANALYSER_H
+#ifndef URBAN_TRAFFIC_ANALYZER_H
+#define URBAN_TRAFFIC_ANALYZER_H
 
 #include "map.h"
 
@@ -32,24 +32,24 @@ typedef enum {
  * @brief Estrutura que encapsula a intenção de movimento de um veículo.
  */
 typedef struct {
-    Coord from;           /**< Coordenada de origem (onde o veículo está). */
-    Coord to;             /**< Coordenada de destino pretendida. */
+    MapCoord from;           /**< Coordenada de origem (onde o veículo está). */
+    MapCoord to;             /**< Coordenada de destino pretendida. */
     RequestStatus status; /**< Veredito atual desta requisição. */
 } MovementRequest;
 
 /**
  * @brief Tipo opaco que representa o árbitro central de movimentos.
  */
-typedef struct Analyser Analyser;
+typedef struct Analyzer Analyzer;
 
 /**
  * @brief Argumentos passados para a thread do analisador.
  */
 typedef struct {
-    Analyser *analyser; /**< Ponteiro para a instância do analisador. */
+    Analyzer *analyzer; /**< Ponteiro para a instância do analisador. */
     Clock *clock;       /**< Ponteiro para o relógio global. */
     Map *map;           /**< Ponteiro para o mapa (para validação física). */
-} AnalyserArgs;
+} AnalyzerArgs;
 
 /** @} */
 
@@ -61,14 +61,14 @@ typedef struct {
  *
  * @return Ponteiro para a nova instância, ou NULL em caso de falha.
  */
-Analyser *analyser_new(void);
+Analyzer *analyzer_create(void);
 
 /**
  * @brief Destrói o analisador e libera seus recursos.
  *
- * @param analyser Ponteiro para o analisador.
+ * @param analyzer Ponteiro para o analisador.
  */
-void analyser_destroy(Analyser *analyser);
+void analyzer_destroy(Analyzer *analyzer);
 
 /**
  * @brief Loop principal da thread do analisador.
@@ -77,10 +77,10 @@ void analyser_destroy(Analyser *analyser);
  * Em seguida, resolve conflitos de destino via matriz de ocupação e responde
  * individualmente a cada veículo.
  *
- * @param analyser_args Ponteiro para AnalyserArgs.
+ * @param analyzer_args Ponteiro para AnalyzerArgs.
  * @return NULL.
  */
-void *analyser_update(void *analyser_args);
+void *analyzer_update(void *analyzer_args);
 
 /**
  * @brief Submete uma requisição de movimento e bloqueia o veículo até o veredito.
@@ -90,11 +90,11 @@ void *analyser_update(void *analyser_args);
  * em sua variável de condição individual (`slot_cond`) até que a thread
  * do analisador processe todos os pedidos do tick e emita o sinal de despertar.
  *
- * @param analyser Ponteiro para o analisador.
+ * @param analyzer Ponteiro para o analisador.
  * @param id Identificador único do veículo (usado como índice).
  * @param request Dados do movimento pretendido.
  */
-void analyser_request(Analyser *analyser, int id, MovementRequest request);
+void analyzer_request(Analyzer *analyzer, int id, MovementRequest request);
 
 /**
  * @brief Retorna o ponteiro para o buffer de requisições do tick ANTERIOR.
@@ -102,19 +102,19 @@ void analyser_request(Analyser *analyser, int id, MovementRequest request);
  * Utilizado pelo módulo de Renderização (se aplicar redesenho seletivo) para
  * saber exatamente quais movimentos foram aprovados no último ciclo fechado.
  *
- * @param analyser Ponteiro para o analisador.
+ * @param analyzer Ponteiro para o analisador.
  * @return Ponteiro para o array inativo de MovementRequest.
  */
-MovementRequest *analyser_get_previous_requests(Analyser *analyser);
+MovementRequest *analyzer_get_previous_requests(Analyzer *analyzer);
 
 /**
  * @brief Consulta o status final de uma requisição no tick atual.
  *
- * @param analyser Ponteiro para o analisador.
+ * @param analyzer Ponteiro para o analisador.
  * @param id Identificador do veículo.
  * @return O status atualizado da requisição (Aprovado, Negado, etc).
  */
-RequestStatus analyser_get_status(Analyser *analyser, int id);
+RequestStatus analyzer_get_status(Analyzer *analyzer, int id);
 
 /**
  * @brief Alterna os buffers internos (Double Buffering).
@@ -122,8 +122,8 @@ RequestStatus analyser_get_status(Analyser *analyser, int id);
  * Chamada EXCLUSIVAMENTE pelo relógio (Clock) no momento de virada de tick,
  * garantindo que o buffer antigo fique disponível para leitura e o novo seja limpo.
  *
- * @param analyser Ponteiro para o analisador.
+ * @param analyzer Ponteiro para o analisador.
  */
-void analyser_swap_buffers(Analyser *analyser);
+void analyzer_swap_buffers(Analyzer *analyzer);
 
-#endif //URBAN_TRAFFIC_ANALYSER_H
+#endif //URBAN_TRAFFIC_ANALYZER_H

@@ -27,10 +27,10 @@
 typedef struct {
     int x;  /**< Posição horizontal (coluna da matriz). */
     int y;  /**< Posição vertical (linha da matriz). */
-} Coord;
+} MapCoord;
 
 /** @brief Valor auxiliar para representar coordenadas inválidas */
-#define NULL_COORD ((Coord){-1, -1})
+#define NULL_COORD ((MapCoord){-1, -1})
 
 /**
  * @brief Define a natureza física e a direção das células do mapa.
@@ -80,7 +80,7 @@ typedef struct Map Map;
  * @param file_path Caminho do arquivo de texto contendo a disposição da malha viária.
  * @return Ponteiro para a instância do mapa criado, ou `NULL` em caso de falha de leitura.
  */
-Map *map_new(const char *file_path);
+Map *map_create(const char *file_path);
 
 
 /**
@@ -118,7 +118,7 @@ size_t map_get_height(const Map *map);
  * @return O valor correspondente do enum TileType. Se a coordenada estiver fora dos
  * limites do mapa, retorna TILE_BLOCKED.
  */
-TileType map_get_tile_type(const Map *map, Coord position);
+TileType map_get_tile_type(const Map *map, MapCoord position);
 
 
 /**
@@ -129,7 +129,7 @@ TileType map_get_tile_type(const Map *map, Coord position);
  * @return true Se a posição respeitar os limites de largura e altura.
  * @return false Se a posição for negativa ou ultrapassar os limites da matriz.
  */
-bool map_is_within_bounds(const Map *map, Coord position);
+bool map_is_within_bounds(const Map *map, MapCoord position);
 
 
 /**
@@ -140,7 +140,7 @@ bool map_is_within_bounds(const Map *map, Coord position);
  * @return true Se o tipo da célula for igual a TILE_BLOCKED.
  * @return false Se a célula for uma via transitável por veículos.
  */
-bool map_is_blocked(const Map *map, Coord position);
+bool map_is_blocked(const Map *map, MapCoord position);
 
 
 /**
@@ -155,7 +155,7 @@ bool map_is_blocked(const Map *map, Coord position);
  * @return true Se a célula estiver indisponível para tráfego imediato.
  * @return false Se a célula estiver livre e apta a receber um veículo.
  */
-bool map_is_occupied(Map *map, Coord position);
+bool map_is_occupied(Map *map, MapCoord position);
 
 
 /**
@@ -171,7 +171,7 @@ bool map_is_occupied(Map *map, Coord position);
  * @return true Se a movimentação foi validada.
  * @return false Se a tentativa de movimentação é considerada inválida.
  */
-bool map_transfer_occupant(Map *map, Coord from, Coord to);
+bool map_transfer_occupant(Map *map, MapCoord from, MapCoord to);
 
 
 /**
@@ -185,6 +185,6 @@ bool map_transfer_occupant(Map *map, Coord from, Coord to);
  * @return A coordenada contendo a posição reservada.
  * Se o mapa estiver cheio ou inválido, retorna NULL_COORD.
  */
-Coord map_reserve_spawn_point(Map *map);
+MapCoord map_reserve_spawn_point(Map *map);
 
 #endif //URBAN_TRAFFIC_MAP_H

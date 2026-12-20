@@ -9,17 +9,17 @@ typedef struct CondVar CondVar;
 
 typedef void *(*ThreadRoutine)(void *);
 
-Thread *thread_new(void);
+Thread *thread_create(void);
 void thread_destroy(Thread *thread);
 void thread_start(Thread *thread, ThreadRoutine start_routine, void *args);
 void thread_join(Thread *thread, void **retval);
 
-Mutex *mutex_new(void);
+Mutex *mutex_create(void);
 void mutex_destroy(Mutex *mutex);
 void mutex_lock(Mutex *mutex);
 void mutex_unlock(Mutex *mutex);
 
-CondVar *condvar_new(void);
+CondVar *condvar_create(void);
 void condvar_destroy(CondVar *cond);
 void condvar_wait(CondVar *cond, Mutex *mutex);
 void condvar_signal(CondVar *cond);

@@ -20,7 +20,7 @@
 
 #include "clock.h"
 #include "map.h"
-#include "vehicle.h" /* também traz o forward declaration de TrafficLight */
+#include "vehicle.h" /* também traz o forward declaration de Signals */
 
 #define MAX_VEHICLE_COUNT 20
 #define MIN_VEHICLE_COUNT 10
@@ -40,10 +40,10 @@ typedef struct Fleet Fleet;
 
 /** @brief Dependências compartilhadas por todos os veículos da frota. */
 typedef struct {
-    Analyser *analyser;
+    Analyzer *analyzer;
     Clock *clock;
     Map *map;
-    TrafficLight *traffic_light;
+    Signals *signals;
 } FleetDeps;
 
 /**
@@ -54,7 +54,7 @@ typedef struct {
  */
 typedef struct {
     const int id;              /**< Identificador, ou -1 se o índice for inválido. */
-    const Coord position;      /**< Posição na malha. */
+    const MapCoord position;      /**< Posição na malha. */
     const Direction direction; /**< Direção de movimento. */
     const VehicleType type;    /**< Tipo do veículo. */
 } VehicleSnapshot;
@@ -83,7 +83,7 @@ typedef struct {
  * @return A frota, ou NULL se algum parâmetro for inválido, faltar memória
  *         ou algum veículo não puder ser criado.
  */
-Fleet *fleet_new(const FleetDeps *deps, size_t vehicle_count);
+Fleet *fleet_create(const FleetDeps *deps, size_t vehicle_count);
 
 /**
  * @brief Cria e inicia uma thread por veículo.
@@ -126,7 +126,7 @@ size_t fleet_count(const Fleet *fleet);
 VehicleSnapshot fleet_get_snapshot(const Fleet *fleet, size_t index);
 
 /** @brief Posição do veículo @p index (NULL_COORD se inválido). */
-Coord fleet_get_position(const Fleet *fleet, size_t index);
+MapCoord fleet_get_position(const Fleet *fleet, size_t index);
 
 /** @brief Tipo do veículo @p index (NO_VEHICLE se inválido). */
 VehicleType fleet_get_type(const Fleet *fleet, size_t index);
@@ -148,6 +148,6 @@ Direction fleet_get_direction(const Fleet *fleet, size_t index);
  *
  * @return A coordenada de prioridade, ou NULL_COORD se não houver.
  */
-Coord fleet_get_priority_coord(const Fleet *fleet);
+MapCoord fleet_get_priority_coord(const Fleet *fleet);
 
 #endif // URBAN_TRAFFIC_FLEET_H

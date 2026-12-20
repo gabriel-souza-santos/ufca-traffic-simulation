@@ -13,13 +13,13 @@
 #define URBAN_TRAFFIC_CLOCK_H
 
 #include <stddef.h>
-#include "analyser.h"
+#include "analyzer.h"
 
 /** @name Estruturas de dados */
 /** @{ */
 
 // Forward declaration
-typedef struct TrafficLight TrafficLight;
+typedef struct Signals Signals;
 
 
 /**
@@ -36,9 +36,9 @@ typedef struct Clock Clock;
  * @brief Argumentos passados para a função que executa a thread do relógio.
  */
 typedef struct {
-    Analyser *analyser;           /**< Ponteiro para o analisador de requisições. */
+    Analyzer *analyzer;           /**< Ponteiro para o analisador de requisições. */
     Clock *clock;                 /**< Ponteiro para o relógio global. */
-    TrafficLight *traffic_light;  /**< Ponteiro para o controlador de semáforos. */
+    Signals *signals;             /**< Ponteiro para o controlador de semáforos. */
 } ClockArgs;
 
 /** @} */
@@ -55,7 +55,7 @@ typedef struct {
  *
  * @return Um ponteiro para a estrutura recém-criada.
  */
-Clock *clock_new(size_t total_workers, size_t total_ticks);
+Clock *clock_create(size_t total_workers, size_t total_ticks);
 
 
 /**
@@ -93,7 +93,7 @@ void *clock_update(void *clock_args);
  *
  * * Exemplo de uso:
  * @code{.c}
- * Clock *clock = clock_new();
+ * Clock *clock = clock_create();
  *
  * // ... dentro da thread  ...
  * clock_signal(clock, clock_get_tick(clock)); // Dorme até o tick mudar

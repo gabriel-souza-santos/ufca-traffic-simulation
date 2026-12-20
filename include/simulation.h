@@ -8,7 +8,7 @@
 
 typedef struct Simulation Simulation;
 
-Simulation *simulation_new(void);
+Simulation *simulation_create(void);
 
 void simulation_run(Simulation *simulation);
 
