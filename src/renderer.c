@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "thread.h"
 #include "renderer.h"
 #include "clock.h"
 #include "fleet.h"
@@ -32,6 +33,8 @@ struct Renderer {
 
     size_t buffer_width;  /**< Largura total da tela em caracteres (tile_width * map_width). */
     size_t buffer_height; /**< Altura total da tela em linhas (tile_height * map_height). */
+
+    Thread *thread; /**< Thread do renderizador. */
 };
 
 /* ============================================================================
@@ -245,11 +248,18 @@ Renderer *renderer_create(const Map *map, const size_t tile_width, const size_t 
     renderer->buffer_width  = tile_width  * map_get_width(map);
     renderer->buffer_height = tile_height * map_get_height(map);
 
+    renderer->thread = thread_create();
+    if (!renderer->thread) {
+        free(renderer);
+        return NULL;
+    }
+
     /* Tamanho exato da string: (largura + '\n') * altura + '\0' de terminação */
     const size_t buffer_size = (renderer->buffer_width + 1) * renderer->buffer_height + 1;
 
     renderer->buffer = malloc(buffer_size);
     if (!renderer->buffer) {
+        thread_destroy(renderer->thread);
         free(renderer);
         return NULL;
     }
@@ -265,6 +275,7 @@ void renderer_destroy(Renderer *renderer) {
     if (!renderer) return;
 
     free(renderer->buffer);
+    thread_destroy(renderer->thread);
 
     for (int i = 0; i < TILE_TYPE_COUNT; i++) {
         free(renderer->tile_assets[i]);
@@ -284,44 +295,44 @@ void renderer_destroy(Renderer *renderer) {
 }
 
 
-void *renderer_update(void *renderer_args) {
-    if (!renderer_args) {
-        LOG("Error: parameter 'renderer_args' is NULL.");
+void *renderer_routine(void *args) {
+    if (!args) {
+        LOG("Error: parameter 'args' is NULL.");
         return NULL;
     }
 
-    const RendererArgs *args = (RendererArgs *)renderer_args;
+    const RendererDeps *deps = (RendererDeps *)args;
 
-    if (!args->clock) {
+    if (!deps->clock) {
         LOG("Error: thread argument 'clock' is NULL.");
         return NULL;
     }
 
-    if (!args->map) {
+    if (!deps->map) {
         LOG("Error: thread argument 'map' is NULL.");
         return NULL;
     }
 
-    if (!args->renderer) {
+    if (!deps->renderer) {
         LOG("Error: thread argument 'renderer' is NULL.");
         return NULL;
     }
 
-    if (!args->fleet) {
+    if (!deps->fleet) {
         LOG("Error: thread argument 'fleet' is NULL.");
         return NULL;
     }
 
-    if (!args->signals) {
+    if (!deps->signals) {
         LOG("Error: thread argument 'signals' is NULL.");
         return NULL;
     }
 
-    Clock *clock = args->clock;
-    Map *map = args->map;
-    Renderer *renderer = args->renderer;
-    Fleet *fleet = args->fleet;
-    Signals *signals = args->signals;
+    Clock *clock = deps->clock;
+    Map *map = deps->map;
+    Renderer *renderer = deps->renderer;
+    Fleet *fleet = deps->fleet;
+    Signals *signals = deps->signals;
 
     const size_t map_width  = map_get_width(map);
     const size_t map_height = map_get_height(map);
@@ -414,6 +425,17 @@ void *renderer_update(void *renderer_args) {
     return NULL;
 }
 
+void renderer_start(Renderer *renderer, RendererDeps *deps) {
+    if (!renderer || !deps) return;
+
+    thread_start(renderer->thread, &renderer_routine, deps);
+}
+
+void renderer_join(Renderer *renderer) {
+    if (!renderer || !renderer->thread) return;
+
+    thread_join(renderer->thread, NULL);
+}
 
 void renderer_load_tile_asset(Renderer *renderer, const TileType type, const char *file_name) {
     if (!renderer || !file_name) return;

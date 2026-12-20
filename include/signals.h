@@ -65,7 +65,7 @@ typedef struct {
     Clock *clock;                 /**< Relógio global da simulação. */
     Signals *signals;             /**< Instância do semáforo a ser gerenciada. */
     Fleet *fleet;                 /**< Frota de veículos, usado para consultar a ambulância. */
-} SignalsArgs;
+} SignalsDeps;
 
 /**
  * @brief Representa os possíveis estados de uma luz de trânsito.
@@ -153,7 +153,11 @@ void signals_destroy(Signals *signals);
  *             Pthreads.
  * @return NULL, respeitando a assinatura padrão exigida pela API Pthreads.
  */
-void *signals_update(void *args);
+void *signals_routine(void *args);
+
+void signals_start(Signals *signals, SignalsDeps *deps);
+
+void signals_join(Signals *signals);
 
 /**
  * @brief Retorna a cor atual da luz associada a uma célula de espera.

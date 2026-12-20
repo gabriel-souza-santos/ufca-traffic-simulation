@@ -49,7 +49,7 @@ typedef struct {
     Analyzer *analyzer; /**< Ponteiro para a instância do analisador. */
     Clock *clock;       /**< Ponteiro para o relógio global. */
     Map *map;           /**< Ponteiro para o mapa (para validação física). */
-} AnalyzerArgs;
+} AnalyzerDeps;
 
 /** @} */
 
@@ -80,7 +80,11 @@ void analyzer_destroy(Analyzer *analyzer);
  * @param analyzer_args Ponteiro para AnalyzerArgs.
  * @return NULL.
  */
-void *analyzer_update(void *analyzer_args);
+void *analyzer_routine(void *analyzer_args);
+
+void analyzer_start(Analyzer *analyzer, AnalyzerDeps *deps);
+
+void analyzer_join(Analyzer *analyzer);
 
 /**
  * @brief Submete uma requisição de movimento e bloqueia o veículo até o veredito.

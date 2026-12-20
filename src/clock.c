@@ -30,8 +30,9 @@ struct Clock {
     size_t completed_count;     /**< Quantidade de trabalhadores que já sinalizaram conclusão do tick atual. */
     size_t total_workers;       /**< Quantidade total de trabalhadores. */
     Mutex *mutex;               /**< Protege current_tick e completed_count. */
-    CondVar *cond_clock;          /**< Sinalizada pelo último trabalhadores a concluir o tick; acorda a thread do relógio. */
-    CondVar *cond_workers;        /**< Broadcast pela thread do relógio ao avançar o tick; acorda todos os trabalhadores. */
+    CondVar *cond_clock;        /**< Sinalizada pelo último trabalhadores a concluir o tick; acorda a thread do relógio. */
+    CondVar *cond_workers;      /**< Broadcast pela thread do relógio ao avançar o tick; acorda todos os trabalhadores. */
+    Thread *thread;             /**< Thread do relógio. */
 };
 
 
@@ -85,6 +86,16 @@ Clock *clock_create(const size_t total_workers, const size_t total_ticks) {
         return NULL;
     }
 
+    clock->thread = thread_create();
+    if (!clock->thread) {
+        LOG("Error: failed to create thread for 'clock'.");
+        condvar_destroy(clock->cond_workers);
+        condvar_destroy(clock->cond_clock);
+        mutex_destroy(clock->mutex);
+        free(clock);
+        return NULL;
+    }
+
     clock->total_ticks = total_ticks;
     clock->total_workers = total_workers;
     clock->current_tick = 0;
@@ -107,6 +118,7 @@ void clock_destroy(Clock *clock) {
         return;
     }
 
+    thread_destroy(clock->thread);
     mutex_destroy(clock->mutex);
     condvar_destroy(clock->cond_clock);
     condvar_destroy(clock->cond_workers);
@@ -155,32 +167,32 @@ size_t clock_get_total_ticks(Clock *clock) {
  * @note O uso de @c while (em vez de @c if) ao redor de @c pthread_cond_wait
  * protege contra despertar repentino (spurious wakeup) de uma thread.
  */
-void *clock_update(void *clock_args) {
-    if (!clock_args) {
-        LOG("Error: parameter 'clock_args' is NULL.");
+void *clock_routine(void *args) {
+    if (!args) {
+        LOG("Error: parameter 'args' is NULL.");
         return NULL;
     }
 
-    const ClockArgs *args = (ClockArgs *)clock_args;
+    const ClockDeps *deps = (ClockDeps *)args;
 
-    if (!args->analyzer) {
+    if (!deps->analyzer) {
         LOG("Error: thread argument 'analyzer' is NULL.");
         return NULL;
     }
 
-    if (!args->clock) {
+    if (!deps->clock) {
         LOG("Error: thread argument 'clock' is NULL.");
         return NULL;
     }
 
-    if (!args->signals) {
+    if (!deps->signals) {
         LOG("Error: thread argument 'signals' is NULL.");
         return NULL;
     }
 
-    Clock *clock = args->clock;
-    Analyzer *analyzer = args->analyzer;
-    Signals *signals = args->signals;
+    Clock *clock = deps->clock;
+    Analyzer *analyzer = deps->analyzer;
+    Signals *signals = deps->signals;
 
     for (size_t t = 0; t < clock->total_ticks; t++) {
         LOCK (clock->mutex) {
@@ -204,6 +216,31 @@ void *clock_update(void *clock_args) {
     }
 
     return NULL;
+}
+
+
+void clock_start(Clock *clock, ClockDeps *deps) {
+    if (!clock) {
+        LOG("Error: parameter 'clock' is NULL.");
+        return;
+    }
+
+    if (!deps) {
+        LOG("Error: parameter 'deps' is NULL.");
+        return;
+    }
+
+    thread_start(clock->thread, &clock_routine, deps);
+}
+
+
+void clock_join(Clock *clock) {
+    if (!clock) {
+        LOG("Error: parameter 'clock' is NULL.");
+        return;
+    }
+
+    thread_join(clock->thread, NULL);
 }
 
 

@@ -39,7 +39,7 @@ typedef struct {
     Analyzer *analyzer;           /**< Ponteiro para o analisador de requisições. */
     Clock *clock;                 /**< Ponteiro para o relógio global. */
     Signals *signals;             /**< Ponteiro para o controlador de semáforos. */
-} ClockArgs;
+} ClockDeps;
 
 /** @} */
 
@@ -81,8 +81,11 @@ void clock_destroy(Clock *clock);
  *
  * @return NULL, para respeitar a assinatura padrão exigida pela API Pthreads.
  */
-void *clock_update(void *clock_args);
+void *clock_routine(void *clock_args);
 
+void clock_start(Clock *clock, ClockDeps *deps);
+
+void clock_join(Clock *clock);
 
 /**
  * @brief Sinaliza ao relógio a conclusão do trabalho no tick atual e aguarda o próximo.
@@ -124,4 +127,3 @@ size_t clock_get_tick(Clock *clock);
 size_t clock_get_total_ticks(Clock *clock);
 
 #endif //URBAN_TRAFFIC_CLOCK_H
-

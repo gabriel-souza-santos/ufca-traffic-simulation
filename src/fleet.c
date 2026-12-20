@@ -29,6 +29,7 @@ typedef struct {
     Vehicle *vehicle;
 } VehicleContext;
 
+
 /**
  * @internal
  * @brief Estado da frota.
@@ -90,8 +91,8 @@ static void refresh_priority_locked(Fleet *fleet) {
  * submete ao Analisador, bloqueia até o veredito e, se aprovado, aplica o
  * movimento e atualiza o estado global sob o mutex da frota.
  */
-static void *fleet_vehicle_thread(void *arg) {
-    VehicleContext *ctx = arg;
+static void *fleet_vehicle_routine(void *args) {
+    VehicleContext *ctx = args;
 
     if (!ctx || !ctx->fleet || !ctx->vehicle) {
         LOG("Error: invalid vehicle thread context.");
@@ -139,14 +140,9 @@ static void *fleet_vehicle_thread(void *arg) {
  * ============================================================================
  */
 
-Fleet *fleet_create(const FleetDeps *deps, const size_t vehicle_count) {
-    if (!deps || vehicle_count == 0) {
+Fleet *fleet_create(Map *map, const size_t vehicle_count) {
+    if (!map || vehicle_count == 0) {
         LOG("Error: invalid arguments for 'fleet_create'.");
-        return NULL;
-    }
-
-    if (!deps->analyzer || !deps->clock || !deps->map || !deps->signals) {
-        LOG("Error: all 'deps' fields must be non-NULL.");
         return NULL;
     }
 
@@ -156,21 +152,16 @@ Fleet *fleet_create(const FleetDeps *deps, const size_t vehicle_count) {
         return NULL;
     }
 
-    fleet->deps = *deps;
+    fleet->deps = (FleetDeps){0}; // Será preenchida em fleet_start
     fleet->priority_coord = NULL_COORD;
     fleet->vehicles = calloc(vehicle_count, sizeof *fleet->vehicles);
     fleet->contexts = calloc(vehicle_count, sizeof *fleet->contexts);
     fleet->threads  = calloc(vehicle_count, sizeof *fleet->threads);
     fleet->mutex    = mutex_create();
-
-    if (!fleet->vehicles || !fleet->contexts || !fleet->threads || !fleet->mutex) {
-        LOG("Error: failed to allocate resources for 'fleet'.");
-        fleet_destroy(fleet);
-        return NULL;
-    }
+    fleet->count    = vehicle_count;
 
     for (size_t i = 0; i < vehicle_count; i++) {
-        Vehicle *vehicle = vehicle_create(deps->map, (int)i);
+        Vehicle *vehicle = vehicle_create(map, (int)i);
         if (!vehicle) {
             LOG("Error: failed to create vehicle %zu.", i);
             fleet_destroy(fleet);
@@ -180,20 +171,6 @@ Fleet *fleet_create(const FleetDeps *deps, const size_t vehicle_count) {
         fleet->vehicles[i] = vehicle;
         fleet->contexts[i] = (VehicleContext){ .fleet = fleet, .vehicle = vehicle };
         fleet->count++; // só conta o que foi efetivamente criado
-    }
-
-    return fleet;
-}
-
-bool fleet_start(Fleet *fleet) {
-    if (!fleet) {
-        LOG("Error: parameter 'fleet' cannot be NULL.");
-        return false;
-    }
-
-    if (fleet->running) {
-        LOG("Error: fleet is already running.");
-        return false;
     }
 
     // Cria todos os objetos Thread antes de iniciar qualquer um, para que uma
@@ -212,10 +189,31 @@ bool fleet_start(Fleet *fleet) {
         }
     }
 
+    if (!fleet->vehicles || !fleet->contexts || !fleet->threads || !fleet->mutex) {
+        LOG("Error: failed to allocate resources for 'fleet'.");
+        fleet_destroy(fleet);
+        return NULL;
+    }
+
+    return fleet;
+}
+
+bool fleet_start(Fleet *fleet, FleetDeps *deps) {
+    if (!fleet) {
+        LOG("Error: parameter 'fleet' cannot be NULL.");
+        return false;
+    }
+
+    if (fleet->running) {
+        LOG("Error: fleet is already running.");
+        return false;
+    }
+
+    fleet->deps = *deps; // copia as dependências compartilhadas
     fleet->running = true;
 
     for (size_t i = 0; i < fleet->count; i++) {
-        thread_start(fleet->threads[i], fleet_vehicle_thread, &fleet->contexts[i]);
+        thread_start(fleet->threads[i], &fleet_vehicle_routine, &fleet->contexts[i]);
     }
 
     return true;

@@ -83,6 +83,7 @@ struct Signals {
 
     SignalsState *lights;           /**< Vetor contendo todas as luzes. */
     int light_count;                /**< Número total de luzes. */
+    Thread *thread;                 /**< Thread do controlador de semáforos. */
     Mutex *mutex;                   /**< Exclusão mútua para acesso às luzes.*/
 
     SignalsPhase phase;             /**< Fase atual da máquina de estados. */
@@ -280,6 +281,17 @@ Signals *signals_create(const Map *map, const int num, Intersection *intersectio
         }
     }
 
+    signals->thread = thread_create();
+    if (!signals->thread) {
+        LOG("Error: failed to create thread for signals.");
+        free(signals->buffers[0].lights);
+        free(signals->buffers[1].lights);
+        free(signals->lights);
+        mutex_destroy(signals->mutex);
+        free(signals);
+        return NULL;
+    }
+
     return signals;
 }
 
@@ -314,6 +326,7 @@ void signals_destroy(Signals *signals) {
     free(signals->buffers[0].lights);
     free(signals->buffers[1].lights);
     free(signals->lights);
+    thread_destroy(signals->thread);
     mutex_destroy(signals->mutex);
     free(signals);
 }
@@ -339,36 +352,36 @@ void signals_destroy(Signals *signals) {
  * - liberar o mutex;
  * - informar ao relógio que terminou o processamento daquele tick.
  *
- * @param signals_args Ponteiro para SignalsArgs.
+ * @param args Ponteiro para SignalsArgs.
  *
  * @return NULL.
  */
-void *signals_update(void *signals_args) {
-    if (!signals_args) {
+void *signals_routine(void *args) {
+    if (!args) {
         LOG("Error: parameter 'signals_args' cannot be NULL.");
         return NULL;
     }
-    const SignalsArgs *args = (SignalsArgs *)signals_args;
+    const SignalsDeps *deps = (SignalsDeps *)args;
 
-    if (!args->signals) {
+    if (!deps->signals) {
         LOG("Error: thread argument 'signals' cannot be NULL.");
         return NULL;
     }
 
-    if (!args->clock) {
+    if (!deps->clock) {
         LOG("Error: thread argument 'clock' cannot be NULL.");
         return NULL;
     }
 
-    if (!args->fleet) {
+    if (!deps->fleet) {
         LOG("Error: thread argument 'fleet' cannot be NULL.");
         return NULL;
     }
 
 
-    Signals *signals = args->signals;
-    Clock *clock = args->clock;
-    Fleet *fleet = args->fleet;
+    Signals *signals = deps->signals;
+    Clock *clock = deps->clock;
+    Fleet *fleet = deps->fleet;
 
     const size_t total_ticks = clock_get_total_ticks(clock);
     for (size_t t = 0; t < total_ticks; t++) {
@@ -393,6 +406,18 @@ void *signals_update(void *signals_args) {
     }
 
     return NULL;
+}
+
+void signals_start(Signals *signals, SignalsDeps *args) {
+    if (!signals || !args) return;
+
+    thread_start(signals->thread, signals_routine, args);
+}
+
+void signals_join(Signals *signals) {
+    if (!signals || !signals->thread) return;
+
+    thread_join(signals->thread, NULL);
 }
 
 /**

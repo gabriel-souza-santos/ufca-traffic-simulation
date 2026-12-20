@@ -41,6 +41,7 @@ struct Analyzer {
 
     Mutex *analyzer_mutex;
     CondVar *analyzer_cond;
+    Thread *thread;
 
     size_t pending_count;
     int active_request;
@@ -103,6 +104,7 @@ void analyzer_destroy(Analyzer *analyzer) {
         condvar_destroy(analyzer->slot_cond[i]);
     }
 
+    thread_destroy(analyzer->thread);
     mutex_destroy(analyzer->analyzer_mutex);
     condvar_destroy(analyzer->analyzer_cond);
 
@@ -160,33 +162,31 @@ void analyzer_swap_buffers(Analyzer *analyzer) {
     }
 }
 
-
-
-void *analyzer_update(void *analyzer_args) {
-    if (!analyzer_args) {
+void *analyzer_routine(void *args) {
+    if (!args) {
         LOG("Error: parameter 'analyzer_args' is NULL.");
         return NULL;
     }
-    const AnalyzerArgs *args = (AnalyzerArgs *) analyzer_args;
+    const AnalyzerDeps *deps = (AnalyzerDeps *)args;
 
-    if (!args->analyzer) {
+    if (!deps->analyzer) {
         LOG("Error: thread argument 'analyzer' is NULL.");
         return NULL;
     }
 
-    if (!args->clock) {
+    if (!deps->clock) {
         LOG("Error: thread argument 'clock' is NULL.");
         return NULL;
     }
 
-    if (!args->map) {
+    if (!deps->map) {
         LOG("Error: thread argument 'map' is NULL.");
         return NULL;
     }
 
-    Analyzer *analyzer = args->analyzer;
-    Map *map = args->map;
-    Clock *clock = args->clock;
+    Analyzer *analyzer = deps->analyzer;
+    Map *map = deps->map;
+    Clock *clock = deps->clock;
 
     const size_t map_width = map_get_width(map);
     const size_t map_height = map_get_height(map);
@@ -261,6 +261,27 @@ void *analyzer_update(void *analyzer_args) {
     }
 
     return NULL;
+}
+
+
+void analyzer_start(Analyzer *analyzer, AnalyzerDeps *deps) {
+    if (!analyzer) {
+        LOG("Error: parameter 'analyzer' is NULL.");
+        return;
+    }
+
+    if (!deps) {
+        LOG("Error: parameter 'deps' is NULL.");
+        return;
+    }
+
+    thread_start(analyzer->thread, &analyzer_routine, deps);
+}
+
+void analyzer_join(Analyzer *analyzer) {
+    if (!analyzer || !analyzer->thread) return;
+
+    thread_join(analyzer->thread, NULL);
 }
 
 RequestStatus analyzer_get_status(Analyzer *analyzer, int id) {
