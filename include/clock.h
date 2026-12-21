@@ -32,6 +32,8 @@ typedef struct Signals Signals;
  */
 typedef struct Clock Clock;
 
+typedef size_t ClockTick;
+
 /**
  * @brief Argumentos passados para a função que executa a thread do relógio.
  */
@@ -54,7 +56,7 @@ typedef struct {
  *
  * @return Um ponteiro para a estrutura recém-criada.
  */
-Clock *clock_create(size_t total_workers, size_t total_ticks);
+Clock *clock_create(size_t total_workers, ClockTick total_ticks);
 
 
 /**
@@ -91,7 +93,7 @@ void clock_join(Clock *clock);
  * @param clock Ponteiro para o relógio do sistema.
  * @param tick O valor do tick no qual a thread acabou de finalizar o seu processamento.
  */
-void clock_signal(Clock *clock, size_t tick);
+void clock_signal(Clock *clock, ClockTick tick);
 
 
 /**
@@ -101,7 +103,7 @@ void clock_signal(Clock *clock, size_t tick);
  *
  * @return O número exato do tick atual da simulação.
  */
-size_t clock_get_tick(const Clock *clock);
+ClockTick clock_get_tick(const Clock *clock);
 
 /**
  * @brief Retorna o número ticks total da simulação, passado na inicialização do clock.
@@ -110,6 +112,6 @@ size_t clock_get_tick(const Clock *clock);
  *
  * @return O número de ticks totais da simulação.
  */
-size_t clock_get_total_ticks(const Clock *clock);
+ClockTick clock_get_total_ticks(const Clock *clock);
 
 #endif //URBAN_TRAFFIC_CLOCK_H

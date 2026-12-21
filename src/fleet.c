@@ -111,10 +111,10 @@ static void *fleet_vehicle_routine(void *args) {
 
     const int id = vehicle_get_id(vehicle);
     const bool is_ambulance = vehicle_get_type(vehicle) == AMBULANCE;
-    const size_t total_ticks = clock_get_total_ticks(deps.clock);
+    const ClockTick total_ticks = clock_get_total_ticks(deps.clock);
 
-    for (size_t t = 0; t < total_ticks; t++) {
-        const size_t current_tick = clock_get_tick(deps.clock);
+    for (ClockTick t = 0; t < total_ticks; t++) {
+        const ClockTick current_tick = clock_get_tick(deps.clock);
 
         // Só esta thread escreve no próprio veículo, então ler sem lock é seguro.
         const MovementRequest request = vehicle_plan_move(

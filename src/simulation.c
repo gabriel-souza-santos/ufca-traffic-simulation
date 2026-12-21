@@ -55,7 +55,7 @@ typedef enum {
 
 static Intersection g_intersections[INTERSECTION_COUNT];
 
-static void cli_prompt_config(size_t *out_ticks, RenderingMode *out_mode);
+static void cli_prompt_config(ClockTick *out_ticks, RenderingMode *out_mode);
 static void load_vehicle_assets(Renderer *renderer, VehicleType type, const char *path_left, const char *path_right);
 static void load_simulation_assets(Renderer *renderer, RenderingMode mode);
 
@@ -76,7 +76,7 @@ Simulation *simulation_create(void) {
     }
 
     /* Valores padrão */
-    size_t total_ticks = 100;
+    ClockTick total_ticks = 100;
     RenderingMode rendering_mode = RENDERING_MODE_ASCII_ARTS;
 
     /* Invoca a interface de linha de comando para sobrescrever os padrões se desejado */
@@ -171,7 +171,7 @@ void simulation_destroy(Simulation *simulation) {
  * @internal
  * @brief Exibe e processa o menu CLI antes da simulação iniciar.
  */
-static void cli_prompt_config(size_t *out_ticks, RenderingMode *out_mode) {
+static void cli_prompt_config(ClockTick *out_ticks, RenderingMode *out_mode) {
     char buffer[256];
 
     printf("=== Urban Traffic Simulator ===\n\n");
@@ -185,7 +185,7 @@ static void cli_prompt_config(size_t *out_ticks, RenderingMode *out_mode) {
         if (fgets(buffer, sizeof(buffer), stdin) && buffer[0] != '\n') {
             long ticks = strtol(buffer, NULL, 10);
             if (ticks > 0) {
-                *out_ticks = (size_t)ticks;
+                *out_ticks = (ClockTick)ticks;
             }
         }
 

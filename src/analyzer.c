@@ -168,8 +168,8 @@ void *analyzer_routine(void *args) {
      */
     bool destinations[map_width][map_height];
 
-    const size_t total_ticks = clock_get_total_ticks(deps.clock);
-    for (size_t t = 0; t < total_ticks; t++) {
+    const ClockTick total_ticks = clock_get_total_ticks(deps.clock);
+    for (ClockTick t = 0; t < total_ticks; t++) {
         // Faz reset das requisições (sizeof é avaliado em runtime)
         memset(destinations, false, sizeof(destinations));
 
@@ -222,7 +222,7 @@ void *analyzer_routine(void *args) {
         }
 
         // Dorme e espera o próximo tick
-        const size_t tick = clock_get_tick(deps.clock);
+        const ClockTick tick = clock_get_tick(deps.clock);
         clock_signal(deps.clock, tick);
     }
 

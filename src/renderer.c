@@ -318,9 +318,9 @@ void *renderer_routine(void *args) {
     const size_t map_width  = map_get_width(deps.map);
     const size_t map_height = map_get_height(deps.map);
 
-    const size_t total_ticks = clock_get_total_ticks(deps.clock);
-    for (size_t t = 0; t < total_ticks; t++) {
-        const size_t current_tick = clock_get_tick(deps.clock);
+    const ClockTick total_ticks = clock_get_total_ticks(deps.clock);
+    for (ClockTick t = 0; t < total_ticks; t++) {
+        const ClockTick current_tick = clock_get_tick(deps.clock);
 
 
         /* Reseta a estrutura do buffer preenchendo-o com espaços e quebras de linha */

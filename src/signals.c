@@ -333,9 +333,9 @@ void *signals_routine(void *args) {
     RETURN_IF_NULL(deps.clock, NULL);
     RETURN_IF_NULL(deps.fleet, NULL);
 
-    const size_t total_ticks = clock_get_total_ticks(deps.clock);
-    for (size_t t = 0; t < total_ticks; t++) {
-        const size_t current_tick = clock_get_tick(deps.clock);
+    const ClockTick total_ticks = clock_get_total_ticks(deps.clock);
+    for (ClockTick t = 0; t < total_ticks; t++) {
+        const ClockTick current_tick = clock_get_tick(deps.clock);
 
         LOCK (signals->mutex) {
             // Captura a coordenada de prioridade ativa da ambulância

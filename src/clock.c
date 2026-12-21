@@ -26,8 +26,8 @@
  */
 struct Clock {
     ClockDeps deps;
-    size_t current_tick;        /**< Tick atual da simulação. Escrito apenas por clock_update, sob mutex. */
-    size_t total_ticks;         /**< Quantidade total de ticks da simulação. */
+    ClockTick current_tick;     /**< Tick atual da simulação. Escrito apenas por clock_update, sob mutex. */
+    ClockTick total_ticks;      /**< Quantidade total de ticks da simulação. */
     size_t completed_count;     /**< Quantidade de trabalhadores que já sinalizaram conclusão do tick atual. */
     size_t total_workers;       /**< Quantidade total de trabalhadores. */
     Mutex *mutex;               /**< Protege current_tick e completed_count. */
@@ -46,7 +46,7 @@ struct Clock {
  * @c pthread_*_init, encerrando o programa (via @c TRY) em caso de
  * falha de alocação ou inicialização.
  */
-Clock *clock_create(const size_t total_workers, const size_t total_ticks) {
+Clock *clock_create(size_t total_workers, ClockTick total_ticks) {
     if (total_workers == 0) {
         LOG("Error: parameter 'total_workers' cannot be zero.");
         return NULL;
@@ -111,13 +111,13 @@ void clock_destroy(Clock *clock) {
  * O seu valor só é incrementado após todos as threads trabalhadoras
  * terem terminado o seu processamento.
  */
-size_t clock_get_tick(const Clock *clock) {
+ClockTick clock_get_tick(const Clock *clock) {
     RETURN_IF_NULL(clock, 0);
     return clock->current_tick;
 }
 
 
-size_t clock_get_total_ticks(const Clock *clock) {
+ClockTick clock_get_total_ticks(const Clock *clock) {
     RETURN_IF_NULL(clock, 0);
     return clock->total_ticks;
 }
@@ -145,7 +145,7 @@ void *clock_routine(void *args) {
     RETURN_IF_NULL(deps.analyzer, NULL);
     RETURN_IF_NULL(deps.signals, NULL);
 
-    for (size_t t = 0; t < clock->total_ticks; t++) {
+    for (ClockTick t = 0; t < clock->total_ticks; t++) {
         LOCK (clock->mutex) {
             while (clock->completed_count < clock->total_workers) {
                 condvar_wait(clock->cond_clock, clock->mutex);
@@ -196,7 +196,7 @@ void clock_join(Clock *clock) {
  * bloqueia em @c cond_workers enquanto o tick atual permanecer igual ao último
  * tick informado pela thread, sem busy-waiting, até o relógio avançar.
  */
-void clock_signal(Clock *clock, const size_t tick) {
+void clock_signal(Clock *clock, ClockTick tick) {
     RETURN_VOID_IF_NULL(clock);
 
     LOCK (clock->mutex) {
