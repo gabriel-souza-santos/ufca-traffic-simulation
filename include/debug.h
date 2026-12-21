@@ -121,6 +121,54 @@ void debug_log_close(void);
     } while (0)
 
 
+#define LOG_NULL(ptr) \
+    LOG("Error: '%s' cannot be null.", #ptr)
+
+
+#define LOG_ALLOC_FAIL(ptr) \
+    LOG("Error: failed to allocate memory for '%s'.", #ptr)
+
+
+#define RETURN_IF_NULL(ptr, retval)             \
+    do {                                        \
+        if (!(ptr)) {                           \
+            LOG_NULL(ptr);                      \
+            return (retval);                    \
+        }                                       \
+    } while (0)
+
+#define RETURN_IF_ALLOC_FAIL(ptr, retval)       \
+    do {                                        \
+        if (!(ptr)) {                           \
+            LOG_ALLOC_FAIL(ptr);                \
+            return (retval);                    \
+        }                                       \
+    } while (0)
+
+#define RETURN_VOID_IF_NULL(ptr)                \
+    do {                                        \
+        if (!(ptr)) {                           \
+            LOG_NULL(ptr);                      \
+            return;                             \
+        }                                       \
+    } while (0)
+
+#define RETURN_VOID_IF_ALLOC_FAIL(ptr)          \
+    do {                                        \
+        if (!(ptr)) {                           \
+            LOG_ALLOC_FAIL(ptr);                \
+            return;                             \
+        }                                       \
+    } while (0)
+
+#define GOTO_IF_ALLOC_FAIL(ptr, label)          \
+    do {                                        \
+        if (!(ptr)) {                           \
+            LOG_ALLOC_FAIL(ptr);                \
+            goto label;                         \
+        }                                       \
+    } while (0)
+
 /**
  * @def CHECK_NULL(ptr)
  * @brief Checa se um determinado ponteiro é nulo e aborta se for o caso.

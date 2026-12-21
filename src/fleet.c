@@ -8,6 +8,7 @@
  */
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdlib.h>
 
 #include "clock.h"
@@ -28,6 +29,7 @@ typedef struct {
     Fleet *fleet;
     Vehicle *vehicle;
 } VehicleContext;
+
 
 /**
  * @internal
@@ -90,36 +92,41 @@ static void refresh_priority_locked(Fleet *fleet) {
  * submete ao Analisador, bloqueia até o veredito e, se aprovado, aplica o
  * movimento e atualiza o estado global sob o mutex da frota.
  */
-static void *fleet_vehicle_thread(void *arg) {
-    VehicleContext *ctx = arg;
+static void *fleet_vehicle_routine(void *args) {
+    RETURN_IF_NULL(args, NULL);
 
-    if (!ctx || !ctx->fleet || !ctx->vehicle) {
-        LOG("Error: invalid vehicle thread context.");
-        return NULL;
-    }
+    VehicleContext *ctx = args;
+
+    RETURN_IF_NULL(ctx->fleet, NULL);
+    RETURN_IF_NULL(ctx->vehicle, NULL);
 
     Fleet *fleet = ctx->fleet;
     Vehicle *vehicle = ctx->vehicle;
-    const FleetDeps *deps = &fleet->deps;
+    const FleetDeps deps = fleet->deps;
+
+    RETURN_IF_NULL(deps.clock, NULL);
+    RETURN_IF_NULL(deps.analyzer, NULL);
+    RETURN_IF_NULL(deps.map, NULL);
+    RETURN_IF_NULL(deps.signals, NULL);
 
     const int id = vehicle_get_id(vehicle);
     const bool is_ambulance = vehicle_get_type(vehicle) == AMBULANCE;
-    const size_t total_ticks = clock_get_total_ticks(deps->clock);
+    const size_t total_ticks = clock_get_total_ticks(deps.clock);
 
     for (size_t t = 0; t < total_ticks; t++) {
-        const size_t current_tick = clock_get_tick(deps->clock);
+        const size_t current_tick = clock_get_tick(deps.clock);
 
         // Só esta thread escreve no próprio veículo, então ler sem lock é seguro.
         const MovementRequest request = vehicle_plan_move(
-            vehicle, deps->map, deps->clock, deps->signals);
+            vehicle, deps.map, deps.clock, deps.signals);
 
         // Bloqueia a thread do veículo até que o Analisador decida por todos
-        analyzer_request(deps->analyzer, id, request);
-        const RequestStatus verdict = analyzer_get_status(deps->analyzer, id);
+        analyzer_request(deps.analyzer, id, request);
+        const RequestStatus verdict = analyzer_get_status(deps.analyzer, id);
 
         if (verdict == REQUEST_APPROVED && !same_coord(request.from, request.to)) {
             LOCK (fleet->mutex) {
-                vehicle_move_to(vehicle, deps->map, request.to);
+                vehicle_move_to(vehicle, deps.map, request.to);
 
                 if (is_ambulance) {
                     refresh_priority_locked(fleet);
@@ -127,7 +134,7 @@ static void *fleet_vehicle_thread(void *arg) {
             }
         }
 
-        clock_signal(deps->clock, current_tick);
+        clock_signal(deps.clock, current_tick);
     }
 
     return NULL;
@@ -139,38 +146,35 @@ static void *fleet_vehicle_thread(void *arg) {
  * ============================================================================
  */
 
-Fleet *fleet_create(const FleetDeps *deps, const size_t vehicle_count) {
-    if (!deps || vehicle_count == 0) {
-        LOG("Error: invalid arguments for 'fleet_create'.");
-        return NULL;
-    }
+Fleet *fleet_create(Map *map, const size_t vehicle_count) {
+    RETURN_IF_NULL(map, NULL);
 
-    if (!deps->analyzer || !deps->clock || !deps->map || !deps->signals) {
-        LOG("Error: all 'deps' fields must be non-NULL.");
+    if (vehicle_count == 0) {
+        LOG("Error: 'vehicle_count' cannot be 0.");
         return NULL;
     }
 
     Fleet *fleet = calloc(1, sizeof *fleet);
-    if (!fleet) {
-        LOG("Error: failed to allocate memory for 'fleet'.");
-        return NULL;
-    }
+    RETURN_IF_ALLOC_FAIL(fleet, NULL);
 
-    fleet->deps = *deps;
+    fleet->deps = (FleetDeps){0}; // Será preenchida em fleet_start
     fleet->priority_coord = NULL_COORD;
-    fleet->vehicles = calloc(vehicle_count, sizeof *fleet->vehicles);
-    fleet->contexts = calloc(vehicle_count, sizeof *fleet->contexts);
-    fleet->threads  = calloc(vehicle_count, sizeof *fleet->threads);
-    fleet->mutex    = mutex_create();
+    fleet->count = 0;
 
-    if (!fleet->vehicles || !fleet->contexts || !fleet->threads || !fleet->mutex) {
-        LOG("Error: failed to allocate resources for 'fleet'.");
-        fleet_destroy(fleet);
-        return NULL;
-    }
+    fleet->vehicles = calloc(vehicle_count, sizeof *fleet->vehicles);
+    GOTO_IF_ALLOC_FAIL(fleet->vehicles, cleanup);
+
+    fleet->contexts = calloc(vehicle_count, sizeof *fleet->contexts);
+    GOTO_IF_ALLOC_FAIL(fleet->contexts, cleanup);
+
+    fleet->threads = calloc(vehicle_count, sizeof *fleet->threads);
+    GOTO_IF_ALLOC_FAIL(fleet->threads, cleanup);
+
+    fleet->mutex = mutex_create();
+    GOTO_IF_ALLOC_FAIL(fleet->mutex, cleanup);
 
     for (size_t i = 0; i < vehicle_count; i++) {
-        Vehicle *vehicle = vehicle_create(deps->map, (int)i);
+        Vehicle *vehicle = vehicle_create(map, (int)i);
         if (!vehicle) {
             LOG("Error: failed to create vehicle %zu.", i);
             fleet_destroy(fleet);
@@ -182,43 +186,41 @@ Fleet *fleet_create(const FleetDeps *deps, const size_t vehicle_count) {
         fleet->count++; // só conta o que foi efetivamente criado
     }
 
-    return fleet;
-}
-
-bool fleet_start(Fleet *fleet) {
-    if (!fleet) {
-        LOG("Error: parameter 'fleet' cannot be NULL.");
-        return false;
-    }
-
-    if (fleet->running) {
-        LOG("Error: fleet is already running.");
-        return false;
-    }
-
     // Cria todos os objetos Thread antes de iniciar qualquer um, para que uma
     // falha não deixe veículos rodando sem os demais (o relógio os esperaria).
     for (size_t i = 0; i < fleet->count; i++) {
         fleet->threads[i] = thread_create();
-
-        if (!fleet->threads[i]) {
-            LOG("Error: failed to create thread for vehicle %zu.", i);
-
-            for (size_t j = 0; j < i; j++) {
-                thread_destroy(fleet->threads[j]);
-                fleet->threads[j] = NULL;
-            }
-            return false;
-        }
+        GOTO_IF_ALLOC_FAIL(fleet->threads[i], cleanup);
     }
 
+    return fleet;
+
+    cleanup:
+        fleet_destroy(fleet);
+        return NULL;
+}
+
+void fleet_start(Fleet *fleet, FleetDeps *deps) {
+    RETURN_VOID_IF_NULL(fleet);
+    RETURN_VOID_IF_NULL(deps);
+
+    for (size_t i = 0; i < fleet->count; i++) {
+        RETURN_VOID_IF_NULL(fleet->threads[i]);
+    }
+
+    if (fleet->running) {
+        LOG("Error: fleet is already running.");
+        return;
+    }
+
+    fleet->deps = *deps; // copia as dependências compartilhadas
     fleet->running = true;
 
     for (size_t i = 0; i < fleet->count; i++) {
-        thread_start(fleet->threads[i], fleet_vehicle_thread, &fleet->contexts[i]);
+        thread_start(fleet->threads[i], &fleet_vehicle_routine, &fleet->contexts[i]);
     }
 
-    return true;
+    return;
 }
 
 void fleet_join(Fleet *fleet) {

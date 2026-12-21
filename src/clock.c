@@ -25,13 +25,16 @@
  * @c cond_workers (broadcast).
  */
 struct Clock {
+    ClockDeps deps;
     size_t current_tick;        /**< Tick atual da simulação. Escrito apenas por clock_update, sob mutex. */
     size_t total_ticks;         /**< Quantidade total de ticks da simulação. */
     size_t completed_count;     /**< Quantidade de trabalhadores que já sinalizaram conclusão do tick atual. */
     size_t total_workers;       /**< Quantidade total de trabalhadores. */
     Mutex *mutex;               /**< Protege current_tick e completed_count. */
-    CondVar *cond_clock;          /**< Sinalizada pelo último trabalhadores a concluir o tick; acorda a thread do relógio. */
-    CondVar *cond_workers;        /**< Broadcast pela thread do relógio ao avançar o tick; acorda todos os trabalhadores. */
+    CondVar *cond_clock;        /**< Sinalizada pelo último trabalhadores a concluir o tick; acorda a thread do relógio. */
+    CondVar *cond_workers;      /**< Broadcast pela thread do relógio ao avançar o tick; acorda todos os trabalhadores. */
+    Thread *thread;             /**< Thread do relógio. */
+    bool running;
 };
 
 
@@ -55,42 +58,32 @@ Clock *clock_create(const size_t total_workers, const size_t total_ticks) {
     }
 
     Clock *clock = malloc(sizeof(Clock));
-
-    if (!clock) {
-        LOG("Error: failed to allocate memory for 'clock'.");
-        return NULL;
-    }
+    RETURN_IF_ALLOC_FAIL(clock, NULL);
 
     clock->mutex = mutex_create();
-    if (!clock->mutex) {
-        LOG("Error: failed to create mutex for 'clock'.");
-        free(clock);
-        return NULL;
-    }
+    GOTO_IF_ALLOC_FAIL(clock->mutex, cleanup);
 
     clock->cond_clock = condvar_create();
-    if (!clock->cond_clock) {
-        LOG("Error: failed to create condvar for 'clock'.");
-        mutex_destroy(clock->mutex);
-        free(clock);
-        return NULL;
-    }
+    GOTO_IF_ALLOC_FAIL(clock->cond_clock, cleanup);
 
     clock->cond_workers = condvar_create();
-    if (!clock->cond_workers) {
-        LOG("Error: failed to create condvar for 'clock'.");
-        condvar_destroy(clock->cond_clock);
-        mutex_destroy(clock->mutex);
-        free(clock);
-        return NULL;
-    }
+    GOTO_IF_ALLOC_FAIL(clock->cond_workers, cleanup);
 
+    clock->thread = thread_create();
+    GOTO_IF_ALLOC_FAIL(clock->thread, cleanup);
+
+    clock->deps = (ClockDeps){0};
     clock->total_ticks = total_ticks;
     clock->total_workers = total_workers;
     clock->current_tick = 0;
     clock->completed_count = 0;
+    clock->running = false;
 
     return clock;
+
+    cleanup:
+        clock_destroy(clock);
+        return NULL;
 }
 
 
@@ -102,11 +95,7 @@ Clock *clock_create(const size_t total_workers, const size_t total_ticks) {
  * erro) antes de liberar a memória da estrutura.
  */
 void clock_destroy(Clock *clock) {
-    if (!clock) {
-        LOG("Error: parameter 'clock' is NULL.");
-        return;
-    }
-
+    thread_destroy(clock->thread);
     mutex_destroy(clock->mutex);
     condvar_destroy(clock->cond_clock);
     condvar_destroy(clock->cond_workers);
@@ -123,21 +112,13 @@ void clock_destroy(Clock *clock) {
  * terem terminado o seu processamento.
  */
 size_t clock_get_tick(Clock *clock) {
-    if (!clock) {
-        LOG("Error: parameter 'clock' is NULL.");
-        return 0;
-    }
-
+    RETURN_IF_NULL(clock, 0);
     return clock->current_tick;
 }
 
 
 size_t clock_get_total_ticks(Clock *clock) {
-    if (!clock) {
-        LOG("Error: parameter 'clock' is NULL.");
-        return 0;
-    }
-
+    RETURN_IF_NULL(clock, 0);
     return clock->total_ticks;
 }
 
@@ -155,32 +136,14 @@ size_t clock_get_total_ticks(Clock *clock) {
  * @note O uso de @c while (em vez de @c if) ao redor de @c pthread_cond_wait
  * protege contra despertar repentino (spurious wakeup) de uma thread.
  */
-void *clock_update(void *clock_args) {
-    if (!clock_args) {
-        LOG("Error: parameter 'clock_args' is NULL.");
-        return NULL;
-    }
+void *clock_routine(void *args) {
+    RETURN_IF_NULL(args, NULL);
 
-    const ClockArgs *args = (ClockArgs *)clock_args;
+    Clock *clock = (Clock *)args;
+    const ClockDeps deps = clock->deps;
 
-    if (!args->analyzer) {
-        LOG("Error: thread argument 'analyzer' is NULL.");
-        return NULL;
-    }
-
-    if (!args->clock) {
-        LOG("Error: thread argument 'clock' is NULL.");
-        return NULL;
-    }
-
-    if (!args->signals) {
-        LOG("Error: thread argument 'signals' is NULL.");
-        return NULL;
-    }
-
-    Clock *clock = args->clock;
-    Analyzer *analyzer = args->analyzer;
-    Signals *signals = args->signals;
+    RETURN_IF_NULL(deps.analyzer, NULL);
+    RETURN_IF_NULL(deps.signals, NULL);
 
     for (size_t t = 0; t < clock->total_ticks; t++) {
         LOCK (clock->mutex) {
@@ -188,8 +151,8 @@ void *clock_update(void *clock_args) {
                 condvar_wait(clock->cond_clock, clock->mutex);
             }
 
-            analyzer_swap_buffers(analyzer);
-            signals_swap_buffers(signals);
+            analyzer_swap_buffers(deps.analyzer);
+            signals_swap_buffers(deps.signals);
             clock->completed_count = 0;
             clock->current_tick++;
 
@@ -207,6 +170,23 @@ void *clock_update(void *clock_args) {
 }
 
 
+void clock_start(Clock *clock, ClockDeps *deps) {
+    RETURN_VOID_IF_NULL(clock);
+    RETURN_VOID_IF_NULL(deps);
+    RETURN_VOID_IF_NULL(clock->thread);
+
+    clock->deps = *deps;
+    thread_start(clock->thread, &clock_routine, clock);
+}
+
+
+void clock_join(Clock *clock) {
+    RETURN_VOID_IF_NULL(clock);
+    RETURN_VOID_IF_NULL(clock->thread);
+    thread_join(clock->thread, NULL);
+}
+
+
 /**
  * @internal
  * @brief Implementação da sinalização de conclusão de tick por uma thread trabalhadora.
@@ -217,10 +197,7 @@ void *clock_update(void *clock_args) {
  * tick informado pela thread, sem busy-waiting, até o relógio avançar.
  */
 void clock_signal(Clock *clock, const size_t tick) {
-    if (!clock) {
-        LOG("Error: parameter 'clock' is NULL.");
-        return;
-    }
+    RETURN_VOID_IF_NULL(clock);
 
     LOCK (clock->mutex) {
         clock->completed_count++;

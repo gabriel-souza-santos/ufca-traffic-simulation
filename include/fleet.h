@@ -54,7 +54,7 @@ typedef struct {
  */
 typedef struct {
     const int id;              /**< Identificador, ou -1 se o índice for inválido. */
-    const MapCoord position;      /**< Posição na malha. */
+    const MapCoord position;   /**< Posição na malha. */
     const Direction direction; /**< Direção de movimento. */
     const VehicleType type;    /**< Tipo do veículo. */
 } VehicleSnapshot;
@@ -76,14 +76,11 @@ typedef struct {
 /**
  * @brief Cria a frota e todos os seus veículos (as threads ainda não rodam).
  *
- * @param deps Dependências compartilhadas; todos os campos são obrigatórios.
- *             O conteúdo é copiado (os objetos apontados devem sobreviver
- *             à frota).
  * @param vehicle_count Quantidade de veículos (>= 1).
  * @return A frota, ou NULL se algum parâmetro for inválido, faltar memória
  *         ou algum veículo não puder ser criado.
  */
-Fleet *fleet_create(const FleetDeps *deps, size_t vehicle_count);
+Fleet *fleet_create(Map *map, size_t vehicle_count);
 
 /**
  * @brief Cria e inicia uma thread por veículo.
@@ -91,7 +88,7 @@ Fleet *fleet_create(const FleetDeps *deps, size_t vehicle_count);
  *         estava em execução ou se a criação de alguma thread falhou (nesse
  *         caso nenhuma thread é iniciada).
  */
-bool fleet_start(Fleet *fleet);
+void fleet_start(Fleet *fleet, FleetDeps *deps);
 
 /**
  * @brief Aguarda o término de todas as threads dos veículos.

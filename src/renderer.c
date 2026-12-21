@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "thread.h"
 #include "renderer.h"
 #include "clock.h"
 #include "fleet.h"
@@ -21,6 +22,7 @@
  * @brief Estado interno do renderizador ASCII simplificado.
  */
 struct Renderer {
+    RendererDeps deps;
     size_t tile_width;  /**< Largura de cada célula em caracteres. */
     size_t tile_height; /**< Altura de cada célula em linhas. */
 
@@ -32,6 +34,8 @@ struct Renderer {
 
     size_t buffer_width;  /**< Largura total da tela em caracteres (tile_width * map_width). */
     size_t buffer_height; /**< Altura total da tela em linhas (tile_height * map_height). */
+
+    Thread *thread; /**< Thread do renderizador. */
 };
 
 /* ============================================================================
@@ -235,36 +239,52 @@ static const uint8_t *renderer_get_vehicle_asset(const Renderer *renderer, const
  * ============================================================================ */
 
 Renderer *renderer_create(const Map *map, const size_t tile_width, const size_t tile_height) {
-    if (!tile_width || !tile_height) return NULL;
+    RETURN_IF_NULL(map, NULL);
+
+    if (tile_width == 0) {
+        LOG("Error: 'tile_width' cannot be 0.");
+        return NULL;
+    }
+
+    if (tile_height == 0) {
+        LOG("Error: 'tile_height' cannot be 0.");
+        return NULL;
+    }
 
     Renderer *renderer = malloc(sizeof(Renderer));
-    if (!renderer) return NULL;
+    RETURN_IF_ALLOC_FAIL(renderer, NULL);
 
     renderer->tile_width  = tile_width;
     renderer->tile_height = tile_height;
     renderer->buffer_width  = tile_width  * map_get_width(map);
     renderer->buffer_height = tile_height * map_get_height(map);
+    renderer->deps = (RendererDeps){0};
+
+    renderer->thread = thread_create();
+    GOTO_IF_ALLOC_FAIL(renderer->thread, cleanup);
 
     /* Tamanho exato da string: (largura + '\n') * altura + '\0' de terminação */
     const size_t buffer_size = (renderer->buffer_width + 1) * renderer->buffer_height + 1;
 
     renderer->buffer = malloc(buffer_size);
-    if (!renderer->buffer) {
-        free(renderer);
-        return NULL;
-    }
+    GOTO_IF_ALLOC_FAIL(renderer->buffer, cleanup);
 
     memset(renderer->tile_assets, 0, sizeof(renderer->tile_assets));
     memset(renderer->vehicle_assets, 0, sizeof(renderer->vehicle_assets));
     memset(renderer->signals_assets, 0, sizeof(renderer->signals_assets));
 
     return renderer;
+
+    cleanup:
+        renderer_destroy(renderer);
+        return NULL;
 }
 
 void renderer_destroy(Renderer *renderer) {
     if (!renderer) return;
 
     free(renderer->buffer);
+    thread_destroy(renderer->thread);
 
     for (int i = 0; i < TILE_TYPE_COUNT; i++) {
         free(renderer->tile_assets[i]);
@@ -284,51 +304,23 @@ void renderer_destroy(Renderer *renderer) {
 }
 
 
-void *renderer_update(void *renderer_args) {
-    if (!renderer_args) {
-        LOG("Error: parameter 'renderer_args' is NULL.");
-        return NULL;
-    }
+void *renderer_routine(void *args) {
+    RETURN_IF_NULL(args, NULL);
 
-    const RendererArgs *args = (RendererArgs *)renderer_args;
+    Renderer *renderer = (Renderer *)args;
+    const RendererDeps deps = renderer->deps;
 
-    if (!args->clock) {
-        LOG("Error: thread argument 'clock' is NULL.");
-        return NULL;
-    }
+    RETURN_IF_NULL(deps.clock, NULL);
+    RETURN_IF_NULL(deps.map, NULL);
+    RETURN_IF_NULL(deps.fleet, NULL);
+    RETURN_IF_NULL(deps.signals, NULL);
 
-    if (!args->map) {
-        LOG("Error: thread argument 'map' is NULL.");
-        return NULL;
-    }
+    const size_t map_width  = map_get_width(deps.map);
+    const size_t map_height = map_get_height(deps.map);
 
-    if (!args->renderer) {
-        LOG("Error: thread argument 'renderer' is NULL.");
-        return NULL;
-    }
-
-    if (!args->fleet) {
-        LOG("Error: thread argument 'fleet' is NULL.");
-        return NULL;
-    }
-
-    if (!args->signals) {
-        LOG("Error: thread argument 'signals' is NULL.");
-        return NULL;
-    }
-
-    Clock *clock = args->clock;
-    Map *map = args->map;
-    Renderer *renderer = args->renderer;
-    Fleet *fleet = args->fleet;
-    Signals *signals = args->signals;
-
-    const size_t map_width  = map_get_width(map);
-    const size_t map_height = map_get_height(map);
-
-    const size_t total_ticks = clock_get_total_ticks(clock);
+    const size_t total_ticks = clock_get_total_ticks(deps.clock);
     for (size_t t = 0; t < total_ticks; t++) {
-        const size_t current_tick = clock_get_tick(clock);
+        const size_t current_tick = clock_get_tick(deps.clock);
 
 
         /* Reseta a estrutura do buffer preenchendo-o com espaços e quebras de linha */
@@ -338,7 +330,7 @@ void *renderer_update(void *renderer_args) {
         for (size_t y = 0; y < map_height; y++) {
             for (size_t x = 0; x < map_width; x++) {
                 const MapCoord position = {(int)x, (int)y};
-                const TileType type = map_get_tile_type(map, position);
+                const TileType type = map_get_tile_type(deps.map, position);
                 const int index = tile_type_to_index(type);
 
                 const uint8_t *asset = index >= 0 && renderer->tile_assets[index]
@@ -353,7 +345,7 @@ void *renderer_update(void *renderer_args) {
          * cima das células de espera correspondentes. O buffer retornado
          * é o "inativo" do double buffer do signals, ou seja, um
          * snapshot consistente e congelado do tick anterior. */
-        const SignalsBuffer *light_state = signals_get_last_state(signals);
+        const SignalsBuffer *light_state = signals_get_last_state(deps.signals);
 
         if (light_state) {
             for (int i = 0; i < light_state->light_count; i++) {
@@ -368,7 +360,7 @@ void *renderer_update(void *renderer_args) {
                  * carregado para essa cor. Caso contrário, mantemos o
                  * tile de estrada (TILE_WAIT) já desenhado — evitando
                  * apagar a célula com espaços em branco. */
-                if (light_asset && map_is_within_bounds(map, snapshot.position)) {
+                if (light_asset && map_is_within_bounds(deps.map, snapshot.position)) {
                     renderer_write_tile(renderer, (size_t)snapshot.position.x, (size_t)snapshot.position.y, light_asset);
                 }
             }
@@ -376,12 +368,12 @@ void *renderer_update(void *renderer_args) {
 
         /* Sobreposição: Insere TODOS os veículos ativos nas posições atuais */
         for (int i = 0; i < VEHICLE_COUNT; i++) {
-            const VehicleSnapshot vehicle = fleet_get_snapshot(fleet, i);
+            const VehicleSnapshot vehicle = fleet_get_snapshot(deps.fleet, i);
 
             const uint8_t *asset = renderer_get_vehicle_asset(renderer, vehicle.type, vehicle.direction);
 
             /* Validação de salvaguarda de limites do mapa antes de injetar */
-            if (map_is_within_bounds(map, vehicle.position)) {
+            if (map_is_within_bounds(deps.map, vehicle.position)) {
                 renderer_write_tile(renderer, vehicle.position.x, vehicle.position.y, asset);
             }
         }
@@ -390,7 +382,7 @@ void *renderer_update(void *renderer_args) {
         if (system("clear") == 0) {
             printf("Tick: %zu\n", current_tick);
 
-            const MapCoord priority = fleet_get_priority_coord(fleet);
+            const MapCoord priority = fleet_get_priority_coord(deps.fleet);
             if (priority.x == NULL_COORD.x && priority.y == NULL_COORD.y) {
                 printf("Priority X: ---\nPriority Y: ---\n");
             }
@@ -408,12 +400,27 @@ void *renderer_update(void *renderer_args) {
             fflush(stdout); // Limpa o terminal, descarrega a string e sincroniza
         }
 
-        clock_signal(clock, current_tick);
+        clock_signal(deps.clock, current_tick);
     }
 
     return NULL;
 }
 
+void renderer_start(Renderer *renderer, RendererDeps *deps) {
+    RETURN_VOID_IF_NULL(renderer);
+    RETURN_VOID_IF_NULL(deps);
+    RETURN_VOID_IF_NULL(renderer->thread);
+
+    renderer->deps = *deps;
+    thread_start(renderer->thread, &renderer_routine, renderer);
+}
+
+void renderer_join(Renderer *renderer) {
+    RETURN_VOID_IF_NULL(renderer);
+    RETURN_VOID_IF_NULL(renderer->thread);
+
+    thread_join(renderer->thread, NULL);
+}
 
 void renderer_load_tile_asset(Renderer *renderer, const TileType type, const char *file_name) {
     if (!renderer || !file_name) return;

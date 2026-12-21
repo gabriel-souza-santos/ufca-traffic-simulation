@@ -42,13 +42,11 @@ typedef struct Renderer Renderer;
  */
 typedef struct {
     Analyzer *analyzer;
-    Renderer *renderer;     /**< Instância do renderizador. */
-    Map *map;               /**< Mapa da simulação a ser renderizado. */
-    Clock *clock;           /**< Relógio global, usado para sincronizar a renderização. */
-    Fleet *fleet;           /**< Frota de veículos, usada para consultar o estado atual. */
-    size_t vehicle_count;   /**< Número de veículos no array. */
+    Map *map;             /**< Mapa da simulação a ser renderizado. */
+    Fleet *fleet;         /**< Frota de veículos, usada para consultar o estado atual. */
     Signals *signals;
-} RendererArgs;
+    Clock *clock;               /**< Relógio global, usado para sincronizar a renderização. */
+} RendererDeps;
 
 /** @} */
 
@@ -92,7 +90,10 @@ void renderer_destroy(Renderer *renderer);
  *             API Pthreads.
  * @return NULL, respeitando a assinatura padrão exigida pela API Pthreads.
  */
-void *renderer_update(void *renderer_args);
+void *renderer_routine(void *args);
+
+void renderer_start(Renderer *renderer, RendererDeps *deps);
+void renderer_join(Renderer *renderer);
 
 /**
  * @brief Carrega um asset de célula do mapa a partir de um arquivo de texto.
