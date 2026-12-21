@@ -62,7 +62,7 @@ typedef struct {
  */
 typedef struct {
     Clock *clock;                 /**< Relógio global da simulação. */
-    Fleet *fleet;                 /**< Frota de veículos, usado para consultar a ambulância. */
+    const Fleet *fleet;           /**< Frota de veículos, usado para consultar a ambulância. */
 } SignalsDeps;
 
 /**
@@ -113,7 +113,7 @@ typedef struct {
  *                      controladas por este semáforo.
  * @return Ponteiro para a nova instância, ou NULL em caso de falha.
  */
-Signals *signals_create(const Map *map, int num, Intersection *intersections);
+Signals *signals_create(const Map *map, int num, const Intersection *intersections);
 
 /**
  * @brief Destrói a instância do semáforo e libera todos os recursos
@@ -169,7 +169,7 @@ void signals_join(Signals *signals);
  * @return A cor atual da luz naquela posição, ou TRAFFIC_LIGHT_NONE se
  *         a posição não estiver mapeada.
  */
-TrafficLightColor signals_get_color(Signals *signals, MapCoord position);
+TrafficLightColor signals_get_color(const Signals *signals, MapCoord position);
 
 /**
  * @brief Retorna o último estado validado das luzes (buffer inativo),
@@ -178,7 +178,7 @@ TrafficLightColor signals_get_color(Signals *signals, MapCoord position);
  * @param signals Ponteiro para o controlador global de semáforos.
  * @return Ponteiro para o buffer inativo, ou NULL em caso de erro.
  */
-const SignalsBuffer *signals_get_last_state(Signals *signals);
+const SignalsBuffer *signals_get_last_state(const Signals *signals);
 
 /**
  * @brief Publica o estado atual das luzes no buffer ativo e troca os

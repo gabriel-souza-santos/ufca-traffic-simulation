@@ -146,7 +146,7 @@ static void *fleet_vehicle_routine(void *args) {
  * ============================================================================
  */
 
-Fleet *fleet_create(Map *map, const size_t vehicle_count) {
+Fleet *fleet_create(const Map *map, const size_t vehicle_count) {
     RETURN_IF_NULL(map, NULL);
 
     if (vehicle_count == 0) {

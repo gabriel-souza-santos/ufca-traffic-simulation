@@ -80,7 +80,7 @@ typedef enum {
  */
 struct Signals {
     SignalsDeps deps;
-    Intersection *intersections;    /**< Todas as interseções cadastradas. */
+    const Intersection *intersections;    /**< Todas as interseções cadastradas. */
     int intersection_count;         /**< Quantidade de interseções.*/
 
     SignalsState *lights;           /**< Vetor contendo todas as luzes. */
@@ -133,7 +133,7 @@ static void publish_state(const Signals *signals);
  * @retval NULL Falha na alocação de memória.
  * @retval Signals* Ponteiro para o controlador inicializado.
  */
-Signals *signals_create(const Map *map, const int num, Intersection *intersections) {
+Signals *signals_create(const Map *map, const int num, const Intersection *intersections) {
     RETURN_IF_NULL(map, NULL);
     RETURN_IF_NULL(intersections, NULL);
 
@@ -394,7 +394,7 @@ void signals_join(Signals *signals) {
  * @return A cor atualmente exibida pelo semáforo.
  */
 
-TrafficLightColor signals_get_color(Signals *signals, const MapCoord position) {
+TrafficLightColor signals_get_color(const Signals *signals, const MapCoord position) {
     if (signals == NULL) {
         LOG("Error: parameter 'signals' cannot be NULL.");
         return TRAFFIC_LIGHT_NONE;
@@ -465,7 +465,7 @@ void signals_swap_buffers(Signals *signals) {
  * @return Ponteiro constante para o buffer inativo, ou NULL em caso de
  *         erro.
  */
-const SignalsBuffer *signals_get_last_state(Signals *signals) {
+const SignalsBuffer *signals_get_last_state(const Signals *signals) {
     if (!signals) {
         LOG("Error: parameter 'signals' cannot be NULL.");
         return NULL;

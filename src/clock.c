@@ -111,13 +111,13 @@ void clock_destroy(Clock *clock) {
  * O seu valor só é incrementado após todos as threads trabalhadoras
  * terem terminado o seu processamento.
  */
-size_t clock_get_tick(Clock *clock) {
+size_t clock_get_tick(const Clock *clock) {
     RETURN_IF_NULL(clock, 0);
     return clock->current_tick;
 }
 
 
-size_t clock_get_total_ticks(Clock *clock) {
+size_t clock_get_total_ticks(const Clock *clock) {
     RETURN_IF_NULL(clock, 0);
     return clock->total_ticks;
 }

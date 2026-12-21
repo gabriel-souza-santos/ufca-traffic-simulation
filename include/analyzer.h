@@ -47,7 +47,7 @@ typedef struct Analyzer Analyzer;
  */
 typedef struct {
     Clock *clock;       /**< Ponteiro para o relógio global. */
-    Map *map;           /**< Ponteiro para o mapa (para validação física). */
+    const Map *map;     /**< Ponteiro para o mapa (para validação física). */
 } AnalyzerDeps;
 
 /** @} */
@@ -71,7 +71,7 @@ void analyzer_destroy(Analyzer *analyzer);
 
 void *analyzer_routine(void *analyzer);
 
-void analyzer_start(Analyzer *analyzer, AnalyzerDeps *deps);
+void analyzer_start(Analyzer *analyzer, const AnalyzerDeps *deps);
 
 void analyzer_join(Analyzer *analyzer);
 
@@ -98,7 +98,7 @@ void analyzer_request(Analyzer *analyzer, int id, MovementRequest request);
  * @param analyzer Ponteiro para o analisador.
  * @return Ponteiro para o array inativo de MovementRequest.
  */
-MovementRequest *analyzer_get_previous_requests(Analyzer *analyzer);
+const MovementRequest *analyzer_get_previous_requests(const Analyzer *analyzer);
 
 /**
  * @brief Consulta o status final de uma requisição no tick atual.
@@ -107,7 +107,7 @@ MovementRequest *analyzer_get_previous_requests(Analyzer *analyzer);
  * @param id Identificador do veículo.
  * @return O status atualizado da requisição (Aprovado, Negado, etc).
  */
-RequestStatus analyzer_get_status(Analyzer *analyzer, int id);
+RequestStatus analyzer_get_status(const Analyzer *analyzer, int id);
 
 /**
  * @brief Alterna os buffers internos (Double Buffering).

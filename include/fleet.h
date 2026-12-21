@@ -42,8 +42,8 @@ typedef struct Fleet Fleet;
 typedef struct {
     Analyzer *analyzer;
     Clock *clock;
-    Map *map;
-    Signals *signals;
+    const Map *map;
+    const Signals *signals;
 } FleetDeps;
 
 /**
@@ -53,10 +53,10 @@ typedef struct {
  * fora do lock.
  */
 typedef struct {
-    const int id;              /**< Identificador, ou -1 se o índice for inválido. */
-    const MapCoord position;   /**< Posição na malha. */
-    const Direction direction; /**< Direção de movimento. */
-    const VehicleType type;    /**< Tipo do veículo. */
+    int id;              /**< Identificador, ou -1 se o índice for inválido. */
+    MapCoord position;   /**< Posição na malha. */
+    Direction direction; /**< Direção de movimento. */
+    VehicleType type;    /**< Tipo do veículo. */
 } VehicleSnapshot;
 
 #define VEHICLE_SNAPSHOT_NULL           \
@@ -80,7 +80,7 @@ typedef struct {
  * @return A frota, ou NULL se algum parâmetro for inválido, faltar memória
  *         ou algum veículo não puder ser criado.
  */
-Fleet *fleet_create(Map *map, size_t vehicle_count);
+Fleet *fleet_create(const Map *map, size_t vehicle_count);
 
 /**
  * @brief Cria e inicia uma thread por veículo.

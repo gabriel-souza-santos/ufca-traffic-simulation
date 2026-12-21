@@ -101,7 +101,7 @@ void clock_signal(Clock *clock, size_t tick);
  *
  * @return O número exato do tick atual da simulação.
  */
-size_t clock_get_tick(Clock *clock);
+size_t clock_get_tick(const Clock *clock);
 
 /**
  * @brief Retorna o número ticks total da simulação, passado na inicialização do clock.
@@ -110,6 +110,6 @@ size_t clock_get_tick(Clock *clock);
  *
  * @return O número de ticks totais da simulação.
  */
-size_t clock_get_total_ticks(Clock *clock);
+size_t clock_get_total_ticks(const Clock *clock);
 
 #endif //URBAN_TRAFFIC_CLOCK_H

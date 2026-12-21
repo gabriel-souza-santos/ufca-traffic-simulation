@@ -86,7 +86,7 @@ typedef struct Vehicle Vehicle;
  * @note Não é thread-safe em relação ao mapa: chame de forma sequencial
  *       (a Fleet já faz isso).
  */
-Vehicle *vehicle_create(Map *map, int id);
+Vehicle *vehicle_create(const Map *map, int id);
 
 /**
  * @brief Destrói um veículo e libera seus recursos.
@@ -111,7 +111,7 @@ void vehicle_destroy(Vehicle *vehicle);
  * @return Requisição com status @c REQUEST_PENDING pronta para o Analisador.
  */
 MovementRequest vehicle_plan_move(const Vehicle *vehicle, const Map *map,
-                                  const Clock *clock, Signals *signals);
+                                  const Clock *clock, const Signals *signals);
 
 /**
  * @brief Aplica um movimento já aprovado pelo Analisador.

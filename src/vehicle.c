@@ -9,8 +9,6 @@
  * @date 2026-06-25
  */
 
-#define _POSIX_C_SOURCE 200809L /* rand_r */
-
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -182,7 +180,7 @@ static bool is_overtaking(const Map *map, const Vehicle *vehicle, const MapCoord
  * ============================================================================
  */
 
-Vehicle *vehicle_create(Map *map, const int id) {
+Vehicle *vehicle_create(const Map *map, const int id) {
     Vehicle *vehicle = malloc(sizeof(Vehicle));
     if (!vehicle) {
         LOG("Error: failed to allocate memory for 'vehicle'");
@@ -239,7 +237,7 @@ void vehicle_destroy(Vehicle *vehicle) {
 }
 
 MovementRequest vehicle_plan_move(const Vehicle *vehicle, const Map *map,
-                                  const Clock *clock, Signals *signals) {
+                                  const Clock *clock, const Signals *signals) {
     MovementRequest request = {
         .from   = NULL_COORD,
         .to     = NULL_COORD,

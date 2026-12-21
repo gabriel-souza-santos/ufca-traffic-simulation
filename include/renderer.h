@@ -41,10 +41,10 @@ typedef struct Renderer Renderer;
  * @brief Argumentos passados para a thread do renderizador via @c pthread_create.
  */
 typedef struct {
-    Analyzer *analyzer;
-    Map *map;             /**< Mapa da simulação a ser renderizado. */
-    Fleet *fleet;         /**< Frota de veículos, usada para consultar o estado atual. */
-    Signals *signals;
+    const Analyzer *analyzer;
+    const Map *map;             /**< Mapa da simulação a ser renderizado. */
+    const Fleet *fleet;         /**< Frota de veículos, usada para consultar o estado atual. */
+    const Signals *signals;
     Clock *clock;               /**< Relógio global, usado para sincronizar a renderização. */
 } RendererDeps;
 

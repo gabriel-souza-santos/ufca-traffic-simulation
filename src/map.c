@@ -413,7 +413,7 @@ bool map_is_blocked(const Map *map, const MapCoord position) {
  * para posições fora do mapa, por segurança). Em seguida, adquire o
  * mutex global do mapa para ler @c tile->is_occupied de forma thread-safe.
  */
-bool map_is_occupied(Map *map, const MapCoord position) {
+bool map_is_occupied(const Map *map, const MapCoord position) {
     if (!map) {
         LOG("Error: parameter 'map' is NULL.");
         return true;
@@ -446,7 +446,7 @@ bool map_is_occupied(Map *map, const MapCoord position) {
  * A transferência só ocorre se o destino não for TILE_BLOCKED e não
  * estiver ocupado; caso contrário, nenhum estado é alterado.
  */
-bool map_transfer_occupant(Map *map, const MapCoord from, const MapCoord to) {
+bool map_transfer_occupant(const Map *map, const MapCoord from, const MapCoord to) {
     if (!map) {
         LOG("Error: parameter 'map' is NULL.");
         return true;
@@ -489,7 +489,7 @@ bool map_transfer_occupant(Map *map, const MapCoord from, const MapCoord to) {
  *          spawns tendem a ocorrer nas primeiras posições do grid até
  *          que estas fiquem ocupadas.
  */
-MapCoord map_reserve_spawn_point(Map *map) {
+MapCoord map_reserve_spawn_point(const Map *map) {
     if (!map) {
         LOG("Error: parameter 'map' is NULL.");
         return NULL_COORD;

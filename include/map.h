@@ -155,7 +155,7 @@ bool map_is_blocked(const Map *map, MapCoord position);
  * @return true Se a célula estiver indisponível para tráfego imediato.
  * @return false Se a célula estiver livre e apta a receber um veículo.
  */
-bool map_is_occupied(Map *map, MapCoord position);
+bool map_is_occupied(const Map *map, MapCoord position);
 
 
 /**
@@ -171,7 +171,7 @@ bool map_is_occupied(Map *map, MapCoord position);
  * @return true Se a movimentação foi validada.
  * @return false Se a tentativa de movimentação é considerada inválida.
  */
-bool map_transfer_occupant(Map *map, MapCoord from, MapCoord to);
+bool map_transfer_occupant(const Map *map, MapCoord from, MapCoord to);
 
 
 /**
@@ -185,6 +185,6 @@ bool map_transfer_occupant(Map *map, MapCoord from, MapCoord to);
  * @return A coordenada contendo a posição reservada.
  * Se o mapa estiver cheio ou inválido, retorna NULL_COORD.
  */
-MapCoord map_reserve_spawn_point(Map *map);
+MapCoord map_reserve_spawn_point(const Map *map);
 
 #endif //URBAN_TRAFFIC_MAP_H

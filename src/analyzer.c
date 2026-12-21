@@ -229,7 +229,7 @@ void *analyzer_routine(void *args) {
 }
 
 
-void analyzer_start(Analyzer *analyzer, AnalyzerDeps *deps) {
+void analyzer_start(Analyzer *analyzer, const AnalyzerDeps *deps) {
     RETURN_VOID_IF_NULL(analyzer);
     RETURN_VOID_IF_NULL(deps);
     RETURN_VOID_IF_NULL(analyzer->thread);
@@ -245,7 +245,7 @@ void analyzer_join(Analyzer *analyzer) {
     thread_join(analyzer->thread, NULL);
 }
 
-RequestStatus analyzer_get_status(Analyzer *analyzer, int id) {
+RequestStatus analyzer_get_status(const Analyzer *analyzer, int id) {
     RETURN_IF_NULL(analyzer, REQUEST_EMPTY);
 
     if (id < 0 || id >= VEHICLE_COUNT) {
@@ -264,7 +264,7 @@ RequestStatus analyzer_get_status(Analyzer *analyzer, int id) {
     return status;
 }
 
-MovementRequest *analyzer_get_previous_requests(Analyzer *analyzer) {
+const MovementRequest *analyzer_get_previous_requests(const Analyzer *analyzer) {
     RETURN_IF_NULL(analyzer, NULL);
     const int inactive = 1 - analyzer->active_request;
     return analyzer->requests[inactive];
