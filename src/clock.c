@@ -176,7 +176,7 @@ void clock_start(Clock *clock, ClockDeps *deps) {
     RETURN_VOID_IF_NULL(clock->thread);
 
     clock->deps = *deps;
-    thread_start(clock->thread, &clock_routine, deps);
+    thread_start(clock->thread, &clock_routine, clock);
 }
 
 
