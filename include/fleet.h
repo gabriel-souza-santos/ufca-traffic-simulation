@@ -22,18 +22,17 @@
 #include "map.h"
 #include "vehicle.h" /* também traz o forward declaration de Signals */
 
-#define MAX_VEHICLE_COUNT 20
-#define MIN_VEHICLE_COUNT 10
-
+constexpr size_t MAX_VEHICLE_COUNT = 20;
+constexpr size_t MIN_VEHICLE_COUNT = 10;
 
 /** @brief Quantidade de veículos rodando simultaneamente na simulação. */
-#define VEHICLE_COUNT 10 // valores permitidos: [10-20]
+constexpr size_t VEHICLE_COUNT = 10; // valores permitidos: [10-20]
 
 /* Garante em tempo de compilação que a contagem respeite os limites do projeto */
-#if VEHICLE_COUNT < MIN_VEHICLE_COUNT || VEHICLE_COUNT > MAX_VEHICLE_COUNT
-#undef VEHICLE_COUNT
-#define VEHICLE_COUNT MIN_VEHICLE_COUNT
-#endif
+static_assert(
+    VEHICLE_COUNT >= MIN_VEHICLE_COUNT && VEHICLE_COUNT <= MAX_VEHICLE_COUNT,
+    "VEHICLE_COUNT must be between 10 and 20"
+);
 
 /** @brief Frota de veículos (tipo opaco). */
 typedef struct Fleet Fleet;
@@ -59,13 +58,13 @@ typedef struct {
     VehicleType type;    /**< Tipo do veículo. */
 } VehicleSnapshot;
 
-#define VEHICLE_SNAPSHOT_NULL           \
-    ((VehicleSnapshot){                 \
-        .id        = VEHICLE_NULL_ID,   \
-        .position  = NULL_COORD,        \
-        .direction = DIRECTION_NONE,    \
-        .type      = NO_VEHICLE         \
-    })
+
+constexpr VehicleSnapshot VEHICLE_SNAPSHOT_NULL = {
+    .id        = VEHICLE_NULL_ID,
+    .position  = NULL_COORD,
+    .direction = DIRECTION_NONE,
+    .type      = NO_VEHICLE,
+};
 
 /*
  * ============================================================================

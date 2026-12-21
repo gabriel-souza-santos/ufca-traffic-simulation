@@ -9,6 +9,7 @@
  * @date 2026-07-04
  */
 
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -54,7 +55,7 @@ Analyzer *analyzer_create(void) {
 
     analyzer->deps = (AnalyzerDeps){0};
 
-    for (int i = 0; i < VEHICLE_COUNT; i++) {
+    for (size_t i = 0; i < VEHICLE_COUNT; i++) {
         analyzer->slot_mutex[i] = mutex_create();
         GOTO_IF_ALLOC_FAIL(analyzer->slot_mutex[i], cleanup);
 
@@ -87,7 +88,7 @@ Analyzer *analyzer_create(void) {
 void analyzer_destroy(Analyzer *analyzer) {
     if (!analyzer) return;
 
-    for (int i = 0; i < VEHICLE_COUNT; i++) {
+    for (size_t i = 0; i < VEHICLE_COUNT; i++) {
         mutex_destroy(analyzer->slot_mutex[i]);
         condvar_destroy(analyzer->slot_cond[i]);
     }
@@ -102,8 +103,8 @@ void analyzer_destroy(Analyzer *analyzer) {
 void analyzer_request(Analyzer *analyzer, const int id, MovementRequest request) {
     RETURN_VOID_IF_NULL(analyzer);
 
-    if (id < 0 || id >= VEHICLE_COUNT) {
-        LOG("Error: invalid id: %d. Must be between 0 and %d.",
+    if (id < 0 || (size_t)id >= VEHICLE_COUNT) {
+        LOG("Error: invalid id: %d. Must be between 0 and %zu.",
             id, VEHICLE_COUNT - 1);
         return;
     }
@@ -138,7 +139,7 @@ void analyzer_swap_buffers(Analyzer *analyzer) {
 
     LOCK (analyzer->analyzer_mutex) {
         analyzer->active_request = analyzer->active_request? 0 : 1;
-        for (int i = 0; i < VEHICLE_COUNT; i++) {
+        for (size_t i = 0; i < VEHICLE_COUNT; i++) {
             analyzer->requests[analyzer->active_request][i].status = REQUEST_EMPTY;
         }
     }
@@ -182,7 +183,7 @@ void *analyzer_routine(void *args) {
         }
 
         // Análise das requisições
-        for (int i = 0; i < VEHICLE_COUNT; i++) {
+        for (size_t i = 0; i < VEHICLE_COUNT; i++) {
             mutex_lock(analyzer->slot_mutex[i]);
 
             MovementRequest *request = &analyzer->requests[active][i];
@@ -248,7 +249,7 @@ void analyzer_join(Analyzer *analyzer) {
 RequestStatus analyzer_get_status(const Analyzer *analyzer, int id) {
     RETURN_IF_NULL(analyzer, REQUEST_EMPTY);
 
-    if (id < 0 || id >= VEHICLE_COUNT) {
+    if (id < 0 || (size_t)id >= VEHICLE_COUNT) {
         LOG("Error: invalid id: %d. Must be between 0 and %d.",
             id, VEHICLE_COUNT - 1);
         return REQUEST_EMPTY;

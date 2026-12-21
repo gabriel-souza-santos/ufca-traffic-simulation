@@ -41,7 +41,7 @@ typedef enum {
     CAR_SLOW,   /**< Carro lento. Move-se a cada 4 ticks do relógio. */
 } VehicleType;
 
-#define VEHICLE_TYPE_COUNT 5
+constexpr size_t VEHICLE_TYPE_COUNT = 5;
 
 /**
  * @brief Indica o sentido atual de movimento do veículo no mapa.
@@ -54,9 +54,9 @@ typedef enum {
     DIRECTION_RIGHT, /**< Movimento para o Leste (X crescente na matriz). */
 } Direction;
 
-#define DIRECTION_COUNT 5
+constexpr size_t DIRECTION_COUNT = 5;
 
-#define VEHICLE_NULL_ID -1
+constexpr int VEHICLE_NULL_ID = -1;
 
 /**
  * @brief Tipo opaco que representa um veículo e o seu contexto interno.

@@ -294,8 +294,8 @@ void renderer_destroy(Renderer *renderer) {
         free(renderer->signals_assets[i]);
     }
 
-    for (int i = 0; i < VEHICLE_TYPE_COUNT - 1; i++) {
-        for (int j = 0; j < DIRECTION_COUNT - 1; j++) {
+    for (size_t i = 0; i < VEHICLE_TYPE_COUNT - 1; i++) {
+        for (size_t j = 0; j < DIRECTION_COUNT - 1; j++) {
             free(renderer->vehicle_assets[i][j]);
         }
     }
@@ -367,7 +367,7 @@ void *renderer_routine(void *args) {
         }
 
         /* Sobreposição: Insere TODOS os veículos ativos nas posições atuais */
-        for (int i = 0; i < VEHICLE_COUNT; i++) {
+        for (size_t i = 0; i < VEHICLE_COUNT; i++) {
             const VehicleSnapshot vehicle = fleet_get_snapshot(deps.fleet, i);
 
             const uint8_t *asset = renderer_get_vehicle_asset(renderer, vehicle.type, vehicle.direction);
@@ -486,7 +486,7 @@ void renderer_load_vehicle_asset_all_directions(Renderer *renderer, const Vehicl
     const size_t asset_size = renderer->tile_width * renderer->tile_height;
     const int t = (int)type - 1;
 
-    for (int d = 0; d < DIRECTION_COUNT - 1; d++) {
+    for (size_t d = 0; d < DIRECTION_COUNT - 1; d++) {
         uint8_t *copy = malloc(asset_size);
         if (!copy) continue;
 
@@ -577,7 +577,7 @@ void renderer_load_vehicle_asset_all_directions_from_string(Renderer *renderer, 
     const size_t asset_size = renderer->tile_width * renderer->tile_height;
     const int t = (int)type - 1;
 
-    for (int d = 0; d < DIRECTION_COUNT - 1; d++) {
+    for (size_t d = 0; d < DIRECTION_COUNT - 1; d++) {
         uint8_t *copy = malloc(asset_size);
         if (!copy) continue;
 

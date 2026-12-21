@@ -30,7 +30,7 @@ typedef struct {
 } MapCoord;
 
 /** @brief Valor auxiliar para representar coordenadas inválidas */
-#define NULL_COORD ((MapCoord){-1, -1})
+constexpr MapCoord NULL_COORD = {.x = -1, .y = -1};
 
 /**
  * @brief Define a natureza física e a direção das células do mapa.
