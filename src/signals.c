@@ -15,6 +15,7 @@
  * @author José Dhonatan
  */
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -78,6 +79,7 @@ typedef enum {
  * @brief Implementação concreta do controlador global.
  */
 struct Signals {
+    SignalsDeps deps;
     Intersection *intersections;    /**< Todas as interseções cadastradas. */
     int intersection_count;         /**< Quantidade de interseções.*/
 
@@ -132,10 +134,8 @@ static void publish_state(const Signals *signals);
  * @retval Signals* Ponteiro para o controlador inicializado.
  */
 Signals *signals_create(const Map *map, const int num, Intersection *intersections) {
-    if (!intersections) {
-        LOG("Error: parameter 'intersections' cannot be NULL.");
-        return NULL;
-    }
+    RETURN_IF_NULL(map, NULL);
+    RETURN_IF_NULL(intersections, NULL);
 
     if (num <= 0) {
         LOG("Error: the number of intersections must be grater than zero.");
@@ -147,11 +147,9 @@ Signals *signals_create(const Map *map, const int num, Intersection *intersectio
      * gerenciamento dos semáforos durante toda a execução da simulação.
      */
     Signals *signals = malloc(sizeof(Signals));
+    GOTO_IF_ALLOC_FAIL(signals, cleanup);
 
-    if (signals == NULL) {
-        LOG("Error: failed to allocate memory for 'signals'.");
-        return NULL;
-    }
+    signals->deps = (SignalsDeps){0};
 
     /*
      * Todos os bytes são preenchidos com zero para garantir que ponteiros,
@@ -166,8 +164,7 @@ Signals *signals_create(const Map *map, const int num, Intersection *intersectio
             const TileType tile_type = map_get_tile_type(map, tile_position);
             if (tile_type != TILE_WAIT) {
                 LOG("Error: wait points must be 'TILE_WAIT'.'");
-                free(signals);
-                return NULL;
+                goto cleanup;
             }
 
         }
@@ -181,11 +178,7 @@ Signals *signals_create(const Map *map, const int num, Intersection *intersectio
      * mútua durante essas operações.
      */
     signals->mutex = mutex_create();
-    if (!signals->mutex) {
-        free(signals);
-        return NULL;
-    }
-
+    GOTO_IF_ALLOC_FAIL(signals->mutex, cleanup);
 
     /*
      * Cada WaitPoint corresponde exatamente a um semáforo. Portanto,
@@ -199,13 +192,7 @@ Signals *signals_create(const Map *map, const int num, Intersection *intersectio
     }
 
     signals->lights = malloc(signals->light_count * sizeof(SignalsState));
-
-    if (signals->lights == NULL) {
-        LOG("Error: failed to allocate memory fo 'signals->lights'.");
-        mutex_destroy(signals->mutex);
-        free(signals);
-        return NULL;
-    }
+    GOTO_IF_ALLOC_FAIL(signals->lights, cleanup);
 
     /*
      * Inicializa individualmente todas as luzes da simulação.
@@ -257,42 +244,26 @@ Signals *signals_create(const Map *map, const int num, Intersection *intersectio
      * inativo (índice 1) já nasce com um estado válido para o caso de a
      * renderização ocorrer antes do primeiro swap. */
     for (int b = 0; b < 2; b++) {
-        signals->buffers[b].lights =
-            malloc(signals->light_count * sizeof(SignalsSnapshot));
-
-        if (signals->buffers[b].lights == NULL) {
-            LOG("Error: failed to allocate memory for render buffer.");
-            for (int k = 0; k < b; k++) {
-                free(signals->buffers[k].lights);
-            }
-            free(signals->lights);
-            mutex_destroy(signals->mutex);
-            free(signals);
-            return NULL;
-        }
+        const size_t buffer_size = signals->light_count * sizeof(SignalsSnapshot);
+        signals->buffers[b].lights = malloc(buffer_size);
+        GOTO_IF_ALLOC_FAIL(signals->buffers, cleanup);
 
         signals->buffers[b].light_count = signals->light_count;
 
         for (int i = 0; i < signals->light_count; i++) {
-            signals->buffers[b].lights[i].position =
-                signals->lights[i].wait_point.position;
-            signals->buffers[b].lights[i].color =
-                signals->lights[i].current;
+            signals->buffers[b].lights[i].position = signals->lights[i].wait_point.position;
+            signals->buffers[b].lights[i].color = signals->lights[i].current;
         }
     }
 
     signals->thread = thread_create();
-    if (!signals->thread) {
-        LOG("Error: failed to create thread for signals.");
-        free(signals->buffers[0].lights);
-        free(signals->buffers[1].lights);
-        free(signals->lights);
-        mutex_destroy(signals->mutex);
-        free(signals);
-        return NULL;
-    }
+    GOTO_IF_ALLOC_FAIL(signals->thread, cleanup);
 
     return signals;
+
+    cleanup:
+        signals_destroy(signals);
+        return NULL;
 }
 
 
@@ -318,10 +289,7 @@ Signals *signals_create(const Map *map, const int num, Intersection *intersectio
  * @param signals Ponteiro para o controlador a ser destruído.
  */
 void signals_destroy(Signals *signals) {
-    if (!signals) {
-        LOG("Error: parameter 'signals' cannot be NULL");
-        return;
-    }
+    if (!signals) return;
 
     free(signals->buffers[0].lights);
     free(signals->buffers[1].lights);
@@ -357,39 +325,21 @@ void signals_destroy(Signals *signals) {
  * @return NULL.
  */
 void *signals_routine(void *args) {
-    if (!args) {
-        LOG("Error: parameter 'signals_args' cannot be NULL.");
-        return NULL;
-    }
-    const SignalsDeps *deps = (SignalsDeps *)args;
+    RETURN_IF_NULL(args, NULL);
 
-    if (!deps->signals) {
-        LOG("Error: thread argument 'signals' cannot be NULL.");
-        return NULL;
-    }
+    Signals *signals = (Signals *)args;
+    const SignalsDeps deps = signals->deps;
 
-    if (!deps->clock) {
-        LOG("Error: thread argument 'clock' cannot be NULL.");
-        return NULL;
-    }
+    RETURN_IF_NULL(deps.clock, NULL);
+    RETURN_IF_NULL(deps.fleet, NULL);
 
-    if (!deps->fleet) {
-        LOG("Error: thread argument 'fleet' cannot be NULL.");
-        return NULL;
-    }
-
-
-    Signals *signals = deps->signals;
-    Clock *clock = deps->clock;
-    Fleet *fleet = deps->fleet;
-
-    const size_t total_ticks = clock_get_total_ticks(clock);
+    const size_t total_ticks = clock_get_total_ticks(deps.clock);
     for (size_t t = 0; t < total_ticks; t++) {
-        const size_t current_tick = clock_get_tick(clock);
+        const size_t current_tick = clock_get_tick(deps.clock);
 
         LOCK (signals->mutex) {
             // Captura a coordenada de prioridade ativa da ambulância
-            const MapCoord priority = fleet_get_priority_coord(fleet);
+            const MapCoord priority = fleet_get_priority_coord(deps.fleet);
 
             // Passa a coordenada capturada para a atualização de alvos
             update_targets(signals, priority);
@@ -402,16 +352,19 @@ void *signals_routine(void *args) {
         }
 
         publish_state(signals);
-        clock_signal(clock, current_tick);
+        clock_signal(deps.clock, current_tick);
     }
 
     return NULL;
 }
 
-void signals_start(Signals *signals, SignalsDeps *args) {
-    if (!signals || !args) return;
+void signals_start(Signals *signals, SignalsDeps *deps) {
+    RETURN_VOID_IF_NULL(signals);
+    RETURN_VOID_IF_NULL(deps);
+    RETURN_VOID_IF_NULL(signals->thread);
 
-    thread_start(signals->thread, signals_routine, args);
+    signals->deps = *deps;
+    thread_start(signals->thread, signals_routine, signals);
 }
 
 void signals_join(Signals *signals) {

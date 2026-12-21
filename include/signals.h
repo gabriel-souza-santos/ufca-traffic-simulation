@@ -61,9 +61,7 @@ typedef struct {
  * @brief Argumentos passados para a thread do semáforo via pthread_create.
  */
 typedef struct {
-    Map *map;                     /**< Mapa da simulação. */
     Clock *clock;                 /**< Relógio global da simulação. */
-    Signals *signals;             /**< Instância do semáforo a ser gerenciada. */
     Fleet *fleet;                 /**< Frota de veículos, usado para consultar a ambulância. */
 } SignalsDeps;
 

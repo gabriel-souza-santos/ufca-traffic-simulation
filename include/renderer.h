@@ -42,11 +42,10 @@ typedef struct Renderer Renderer;
  */
 typedef struct {
     Analyzer *analyzer;
-    Renderer *renderer;     /**< Instância do renderizador. */
-    Map *map;               /**< Mapa da simulação a ser renderizado. */
-    Clock *clock;           /**< Relógio global, usado para sincronizar a renderização. */
-    Fleet *fleet;           /**< Frota de veículos, usada para consultar o estado atual. */
+    Map *map;             /**< Mapa da simulação a ser renderizado. */
+    Fleet *fleet;         /**< Frota de veículos, usada para consultar o estado atual. */
     Signals *signals;
+    Clock *clock;               /**< Relógio global, usado para sincronizar a renderização. */
 } RendererDeps;
 
 /** @} */

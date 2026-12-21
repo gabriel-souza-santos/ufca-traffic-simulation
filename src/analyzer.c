@@ -34,6 +34,7 @@
  * suas requisições simultaneamente.
  */
 struct Analyzer {
+    AnalyzerDeps deps;          /**< Dependências compartilhadas (cópia). */
     MovementRequest requests[2][VEHICLE_COUNT];
 
     Mutex *slot_mutex[VEHICLE_COUNT];
@@ -49,55 +50,42 @@ struct Analyzer {
 
 Analyzer *analyzer_create(void) {
     Analyzer *analyzer = malloc(sizeof(Analyzer));
-    if (!analyzer) {
-        LOG("Error: failed to allocate memory for 'analyzer'.");
-        return NULL;
-    }
+    RETURN_IF_ALLOC_FAIL(analyzer, NULL);
+
+    analyzer->deps = (AnalyzerDeps){0};
 
     for (int i = 0; i < VEHICLE_COUNT; i++) {
         analyzer->slot_mutex[i] = mutex_create();
-        if (!analyzer->slot_mutex[i]) {
-            LOG("Error: failed to create mutex for slot %d.", i);
-            analyzer_destroy(analyzer);
-            return NULL;
-        }
+        GOTO_IF_ALLOC_FAIL(analyzer->slot_mutex[i], cleanup);
 
         analyzer->slot_cond[i] = condvar_create();
-        if (!analyzer->slot_cond[i]) {
-            LOG("Error: failed to create condvar for slot %d.", i);
-            analyzer_destroy(analyzer);
-            return NULL;
-        }
+        GOTO_IF_ALLOC_FAIL(analyzer->slot_cond[i], cleanup);
 
         analyzer->requests[0][i] = (MovementRequest){.status = REQUEST_EMPTY};
         analyzer->requests[1][i] = (MovementRequest){.status = REQUEST_EMPTY};
     }
 
     analyzer->analyzer_mutex = mutex_create();
-    if (!analyzer->analyzer_mutex) {
-        LOG("Error: failed to create analyzer mutex.");
-        analyzer_destroy(analyzer);
-        return NULL;
-    }
+    GOTO_IF_ALLOC_FAIL(analyzer->analyzer_mutex, cleanup);
 
     analyzer->analyzer_cond = condvar_create();
-    if (!analyzer->analyzer_cond) {
-        LOG("Error: failed to create analyzer condvar.");
-        analyzer_destroy(analyzer);
-        return NULL;
-    }
+    GOTO_IF_ALLOC_FAIL(analyzer->analyzer_cond, cleanup);
+
+    analyzer->thread = thread_create();
+    GOTO_IF_ALLOC_FAIL(analyzer->thread, cleanup);
 
     analyzer->active_request = 0;
     analyzer->pending_count = 0;
 
     return analyzer;
+
+    cleanup:
+        analyzer_destroy(analyzer);
+        return NULL;
 }
 
 void analyzer_destroy(Analyzer *analyzer) {
-    if (!analyzer) {
-        LOG("Warning: parameter 'analyzer' is NULL.");
-        return;
-    }
+    if (!analyzer) return;
 
     for (int i = 0; i < VEHICLE_COUNT; i++) {
         mutex_destroy(analyzer->slot_mutex[i]);
@@ -112,10 +100,7 @@ void analyzer_destroy(Analyzer *analyzer) {
 }
 
 void analyzer_request(Analyzer *analyzer, const int id, MovementRequest request) {
-    if (!analyzer) {
-        LOG("Error: parameter 'analyzer' is NULL.");
-        return;
-    }
+    RETURN_VOID_IF_NULL(analyzer);
 
     if (id < 0 || id >= VEHICLE_COUNT) {
         LOG("Error: invalid id: %d. Must be between 0 and %d.",
@@ -149,10 +134,7 @@ void analyzer_request(Analyzer *analyzer, const int id, MovementRequest request)
 }
 
 void analyzer_swap_buffers(Analyzer *analyzer) {
-    if (!analyzer) {
-        LOG("Error: parameter 'analyzer' is NULL.");
-        return;
-    }
+    RETURN_VOID_IF_NULL(analyzer);
 
     LOCK (analyzer->analyzer_mutex) {
         analyzer->active_request = analyzer->active_request? 0 : 1;
@@ -163,33 +145,16 @@ void analyzer_swap_buffers(Analyzer *analyzer) {
 }
 
 void *analyzer_routine(void *args) {
-    if (!args) {
-        LOG("Error: parameter 'analyzer_args' is NULL.");
-        return NULL;
-    }
-    const AnalyzerDeps *deps = (AnalyzerDeps *)args;
+    RETURN_IF_NULL(args, NULL);
 
-    if (!deps->analyzer) {
-        LOG("Error: thread argument 'analyzer' is NULL.");
-        return NULL;
-    }
+    Analyzer *analyzer = (Analyzer*)args;
+    const AnalyzerDeps deps = analyzer->deps;
 
-    if (!deps->clock) {
-        LOG("Error: thread argument 'clock' is NULL.");
-        return NULL;
-    }
+    RETURN_IF_NULL(deps.clock, NULL);
+    RETURN_IF_NULL(deps.map, NULL);
 
-    if (!deps->map) {
-        LOG("Error: thread argument 'map' is NULL.");
-        return NULL;
-    }
-
-    Analyzer *analyzer = deps->analyzer;
-    Map *map = deps->map;
-    Clock *clock = deps->clock;
-
-    const size_t map_width = map_get_width(map);
-    const size_t map_height = map_get_height(map);
+    const size_t map_width = map_get_width(deps.map);
+    const size_t map_height = map_get_height(deps.map);
 
     /**
      * @internal
@@ -202,7 +167,7 @@ void *analyzer_routine(void *args) {
      */
     bool destinations[map_width][map_height];
 
-    const size_t total_ticks = clock_get_total_ticks(clock);
+    const size_t total_ticks = clock_get_total_ticks(deps.clock);
     for (size_t t = 0; t < total_ticks; t++) {
         // Faz reset das requisições (sizeof é avaliado em runtime)
         memset(destinations, false, sizeof(destinations));
@@ -240,7 +205,7 @@ void *analyzer_routine(void *args) {
             else if (is_occupied) {
                 request->status = REQUEST_DENIED;
             }
-            else if (map_transfer_occupant(map, request->from, request->to)) {
+            else if (map_transfer_occupant(deps.map, request->from, request->to)) {
                 // Mapa aceitou a transferência física do veículo
                 destinations[request->to.x][request->to.y] = true;
                 request->status = REQUEST_APPROVED;
@@ -256,8 +221,8 @@ void *analyzer_routine(void *args) {
         }
 
         // Dorme e espera o próximo tick
-        const size_t tick = clock_get_tick(clock);
-        clock_signal(clock, tick);
+        const size_t tick = clock_get_tick(deps.clock);
+        clock_signal(deps.clock, tick);
     }
 
     return NULL;
@@ -265,30 +230,23 @@ void *analyzer_routine(void *args) {
 
 
 void analyzer_start(Analyzer *analyzer, AnalyzerDeps *deps) {
-    if (!analyzer) {
-        LOG("Error: parameter 'analyzer' is NULL.");
-        return;
-    }
+    RETURN_VOID_IF_NULL(analyzer);
+    RETURN_VOID_IF_NULL(deps);
+    RETURN_VOID_IF_NULL(analyzer->thread);
 
-    if (!deps) {
-        LOG("Error: parameter 'deps' is NULL.");
-        return;
-    }
-
-    thread_start(analyzer->thread, &analyzer_routine, deps);
+    analyzer->deps = *deps;
+    thread_start(analyzer->thread, &analyzer_routine, analyzer);
 }
 
 void analyzer_join(Analyzer *analyzer) {
-    if (!analyzer || !analyzer->thread) return;
+    RETURN_VOID_IF_NULL(analyzer);
+    RETURN_VOID_IF_NULL(analyzer->thread);
 
     thread_join(analyzer->thread, NULL);
 }
 
 RequestStatus analyzer_get_status(Analyzer *analyzer, int id) {
-    if (!analyzer) {
-        LOG("Error: parameter 'analyzer' is NULL.");
-        return REQUEST_EMPTY;
-    }
+    RETURN_IF_NULL(analyzer, REQUEST_EMPTY);
 
     if (id < 0 || id >= VEHICLE_COUNT) {
         LOG("Error: invalid id: %d. Must be between 0 and %d.",
@@ -307,11 +265,7 @@ RequestStatus analyzer_get_status(Analyzer *analyzer, int id) {
 }
 
 MovementRequest *analyzer_get_previous_requests(Analyzer *analyzer) {
-    if (!analyzer) {
-        LOG("Error: parameter 'analyzer' is NULL.");
-        return NULL;
-    }
-
+    RETURN_IF_NULL(analyzer, NULL);
     const int inactive = 1 - analyzer->active_request;
     return analyzer->requests[inactive];
 }

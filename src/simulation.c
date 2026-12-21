@@ -110,38 +110,33 @@ void simulation_run(Simulation *simulation) {
     system("clear");
 
     clock_start(simulation->clock, &(ClockDeps){
-        .clock    = simulation->clock,
         .analyzer = simulation->analyzer,
-        .signals  = simulation->signals,
+        .signals = simulation->signals,
     });
 
     analyzer_start(simulation->analyzer, &(AnalyzerDeps){
-        .analyzer = simulation->analyzer,
-        .clock    = simulation->clock,
-        .map      = simulation->map,
+        .clock = simulation->clock,
+        .map = simulation->map,
     });
 
     signals_start(simulation->signals, &(SignalsDeps){
-        .signals  = simulation->signals,
-        .clock    = simulation->clock,
-        .map      = simulation->map,
-        .fleet    = simulation->fleet,
+        .clock = simulation->clock,
+        .fleet = simulation->fleet,
     });
 
     renderer_start(simulation->renderer, &(RendererDeps){
         .analyzer = simulation->analyzer,
-        .clock    = simulation->clock,
-        .map      = simulation->map,
-        .renderer = simulation->renderer,
-        .fleet    = simulation->fleet,
-        .signals  = simulation->signals,
+        .clock = simulation->clock,
+        .map = simulation->map,
+        .fleet = simulation->fleet,
+        .signals = simulation->signals,
     });
 
     fleet_start(simulation->fleet, &(FleetDeps){
-        .clock    = simulation->clock,
-        .map      = simulation->map,
+        .clock = simulation->clock,
+        .map = simulation->map,
         .analyzer = simulation->analyzer,
-        .signals  = simulation->signals,
+        .signals = simulation->signals,
     });
 
     clock_join(simulation->clock);

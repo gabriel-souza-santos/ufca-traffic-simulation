@@ -46,7 +46,6 @@ typedef struct Analyzer Analyzer;
  * @brief Argumentos passados para a thread do analisador.
  */
 typedef struct {
-    Analyzer *analyzer; /**< Ponteiro para a instância do analisador. */
     Clock *clock;       /**< Ponteiro para o relógio global. */
     Map *map;           /**< Ponteiro para o mapa (para validação física). */
 } AnalyzerDeps;
@@ -70,17 +69,7 @@ Analyzer *analyzer_create(void);
  */
 void analyzer_destroy(Analyzer *analyzer);
 
-/**
- * @brief Loop principal da thread do analisador.
- *
- * Aguarda até que todos os veículos submetam suas requisições no tick atual.
- * Em seguida, resolve conflitos de destino via matriz de ocupação e responde
- * individualmente a cada veículo.
- *
- * @param analyzer_args Ponteiro para AnalyzerArgs.
- * @return NULL.
- */
-void *analyzer_routine(void *analyzer_args);
+void *analyzer_routine(void *analyzer);
 
 void analyzer_start(Analyzer *analyzer, AnalyzerDeps *deps);
 

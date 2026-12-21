@@ -37,7 +37,6 @@ typedef struct Clock Clock;
  */
 typedef struct {
     Analyzer *analyzer;           /**< Ponteiro para o analisador de requisições. */
-    Clock *clock;                 /**< Ponteiro para o relógio global. */
     Signals *signals;             /**< Ponteiro para o controlador de semáforos. */
 } ClockDeps;
 
@@ -68,20 +67,7 @@ Clock *clock_create(size_t total_workers, size_t total_ticks);
  */
 void clock_destroy(Clock *clock);
 
-
-/**
- * @brief Rotina principal da thread do relógio responsável por avançar o tempo.
- *
- * Esta função deve ser passada para `pthread_create`. Ela executa um loop
- * onde ela espera as outras threads finalizarem, incrementa o tick global
- * de forma e emite um sinal (broadcast) para acordar todas as threads que estão
- * bloqueadas aguardando o próximo tick.
- *
- * @param clock_args Ponteiro genérico (void*) que deve ser feito o cast para (ClockArgs*).
- *
- * @return NULL, para respeitar a assinatura padrão exigida pela API Pthreads.
- */
-void *clock_routine(void *clock_args);
+void *clock_routine(void *args);
 
 void clock_start(Clock *clock, ClockDeps *deps);
 
