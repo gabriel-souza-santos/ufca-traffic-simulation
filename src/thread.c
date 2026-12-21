@@ -45,8 +45,57 @@
 
 #if URBAN_THREAD_BACKEND == URBAN_THREAD_BACKEND_C11
 #include <threads.h>
-#else
+
+#define THREAD_T thrd_t
+#define MUTEX_T  mtx_t
+#define COND_T   cnd_t
+
+#define THREAD_SUCCESS thrd_success
+
+#define THREAD_ROUTINE_RETURN int
+
+#define THREAD_CREATE(thread, func, arg) thrd_create(thread, func, arg)
+#define THREAD_JOIN(thread) thrd_join(thread, NULL)
+
+#define MUTEX_INIT(mutex) mtx_init(mutex, mtx_plain)
+#define MUTEX_DESTROY(mutex) mtx_destroy(mutex)
+
+#define MUTEX_LOCK(mutex) mtx_lock(mutex)
+#define MUTEX_UNLOCK(mutex) mtx_unlock(mutex)
+
+#define COND_INIT(cond) cnd_init(cond)
+#define COND_DESTROY(cond) cnd_destroy(cond)
+
+#define COND_WAIT(cond, mutex) cnd_wait(cond, mutex)
+#define COND_SIGNAL(cond) cnd_signal(cond)
+#define COND_BROADCAST(cond) cnd_broadcast(cond)
+
+#else /* URBAN_THREAD_BACKEND_PTHREADS */
 #include <pthread.h>
+
+#define THREAD_T pthread_t
+#define MUTEX_T  pthread_mutex_t
+#define COND_T   pthread_cond_t
+
+#define THREAD_SUCCESS 0
+
+#define THREAD_ROUTINE_RETURN void*
+
+#define THREAD_CREATE(thread, func, arg) pthread_create(thread, NULL, func, arg)
+#define THREAD_JOIN(thread) pthread_join(thread, NULL)
+
+#define MUTEX_INIT(mutex) pthread_mutex_init(mutex, NULL)
+#define MUTEX_DESTROY(mutex) pthread_mutex_destroy(mutex)
+
+#define MUTEX_LOCK(mutex) pthread_mutex_lock(mutex)
+#define MUTEX_UNLOCK(mutex) pthread_mutex_unlock(mutex)
+
+#define COND_INIT(cond) pthread_cond_init(cond, NULL)
+#define COND_DESTROY(cond) pthread_cond_destroy(cond)
+
+#define COND_WAIT(cond, mutex) pthread_cond_wait(cond, mutex)
+#define COND_SIGNAL(cond) pthread_cond_signal(cond)
+#define COND_BROADCAST(cond) pthread_cond_broadcast(cond)
 #endif
 
 /* ========================================================================
@@ -72,11 +121,7 @@ static void *xcalloc(size_t size) {
  * ====================================================================== */
 
 struct Thread {
-#if URBAN_THREAD_BACKEND == URBAN_THREAD_BACKEND_C11
-    thrd_t handle;
-#else
-    pthread_t handle;
-#endif
+    THREAD_T handle;
     ThreadRoutine routine;
     void *args;
     void *result; /* valor retornado pela rotina do usuário */
@@ -89,19 +134,12 @@ struct Thread {
  * nossa API usa `void *(*)(void *)`. O trampolim adapta e guarda o retorno
  * na própria struct, para que thread_join o devolva nos dois backends.
  */
-#if URBAN_THREAD_BACKEND == URBAN_THREAD_BACKEND_C11
-static int thread_trampoline(void *arg) {
+static THREAD_ROUTINE_RETURN thread_trampoline(void *arg) {
     Thread *thread = arg;
     thread->result = thread->routine(thread->args);
     return 0;
 }
-#else
-static void *thread_trampoline(void *arg) {
-    Thread *thread = arg;
-    thread->result = thread->routine(thread->args);
-    return NULL;
-}
-#endif
+
 
 Thread *thread_create(void) { return xcalloc(sizeof(Thread)); }
 
@@ -128,15 +166,10 @@ void thread_start(Thread *thread, ThreadRoutine start_routine, void *args) {
     thread->args = args;
     thread->result = NULL;
 
-#if URBAN_THREAD_BACKEND == URBAN_THREAD_BACKEND_C11
-    if (thrd_create(&thread->handle, thread_trampoline, thread) != thrd_success) {
-        fatal("thrd_create failed");
+    if (THREAD_CREATE(&thread->handle, thread_trampoline, thread) != THREAD_SUCCESS) {
+        fatal("Failed to start thread");
     }
-#else
-    if (pthread_create(&thread->handle, NULL, thread_trampoline, thread) != 0) {
-        fatal("pthread_create failed");
-    }
-#endif
+
     thread->started = true;
 }
 
@@ -146,15 +179,9 @@ void thread_join(Thread *thread, void **retval) {
     }
 
     if (thread->started && !thread->joined) {
-#if URBAN_THREAD_BACKEND == URBAN_THREAD_BACKEND_C11
-        if (thrd_join(thread->handle, NULL) != thrd_success) {
-            fatal("thrd_join failed");
+        if (THREAD_JOIN(thread->handle) != THREAD_SUCCESS) {
+            fatal("Failed to join thread");
         }
-#else
-        if (pthread_join(thread->handle, NULL) != 0) {
-        fatal("pthread_join failed");
-        }
-#endif
         thread->joined = true;
     }
 
@@ -169,26 +196,16 @@ void thread_join(Thread *thread, void **retval) {
  * ====================================================================== */
 
 struct Mutex {
-#if URBAN_THREAD_BACKEND == URBAN_THREAD_BACKEND_C11
-    mtx_t handle;
-#else
-    pthread_mutex_t handle;
-#endif
+    MUTEX_T handle;
 };
 
 Mutex *mutex_create(void) {
     Mutex *mutex = xcalloc(sizeof(Mutex));
-#if URBAN_THREAD_BACKEND == URBAN_THREAD_BACKEND_C11
-    if (mtx_init(&mutex->handle, mtx_plain) != thrd_success) {
+
+    if (MUTEX_INIT(&mutex->handle) != THREAD_SUCCESS) {
         free(mutex);
-        fatal("mtx_init failed");
+        fatal("Failed to initialize mutex");
     }
-#else
-    if (pthread_mutex_init(&mutex->handle, NULL) != 0) {
-        free(mutex);
-        fatal("pthread_mutex_init failed");
-    }
-#endif
     return mutex;
 }
 
@@ -196,11 +213,8 @@ void mutex_destroy(Mutex *mutex) {
     if (mutex == NULL) {
         return;
     }
-#if URBAN_THREAD_BACKEND == URBAN_THREAD_BACKEND_C11
-    mtx_destroy(&mutex->handle);
-#else
-    pthread_mutex_destroy(&mutex->handle);
-#endif
+
+    MUTEX_DESTROY(&mutex->handle);
     free(mutex);
 }
 
@@ -208,30 +222,20 @@ void mutex_lock(Mutex *mutex) {
     if (mutex == NULL) {
         fatal("mutex_lock: null mutex");
     }
-#if URBAN_THREAD_BACKEND == URBAN_THREAD_BACKEND_C11
-    if (mtx_lock(&mutex->handle) != thrd_success) {
-        fatal("mtx_lock failed");
+
+    if (MUTEX_LOCK(&mutex->handle) != THREAD_SUCCESS) {
+        fatal("Failed to lock mutex");
     }
-#else
-    if (pthread_mutex_lock(&mutex->handle) != 0) {
-        fatal("pthread_mutex_lock failed");
-    }
-#endif
 }
 
 void mutex_unlock(Mutex *mutex) {
     if (mutex == NULL) {
         fatal("mutex_unlock: null mutex");
     }
-#if URBAN_THREAD_BACKEND == URBAN_THREAD_BACKEND_C11
-    if (mtx_unlock(&mutex->handle) != thrd_success) {
-        fatal("mtx_unlock failed");
+
+    if (MUTEX_UNLOCK(&mutex->handle) != THREAD_SUCCESS) {
+        fatal("Failed to unlock mutex");
     }
-#else
-    if (pthread_mutex_unlock(&mutex->handle) != 0) {
-        fatal("pthread_mutex_unlock failed");
-    }
-#endif
 }
 
 /* ========================================================================
@@ -239,26 +243,16 @@ void mutex_unlock(Mutex *mutex) {
  * ====================================================================== */
 
 struct CondVar {
-#if URBAN_THREAD_BACKEND == URBAN_THREAD_BACKEND_C11
-    cnd_t handle;
-#else
-    pthread_cond_t handle;
-#endif
+    COND_T handle;
 };
 
 CondVar *condvar_create(void) {
     CondVar *cond = xcalloc(sizeof(CondVar));
-#if URBAN_THREAD_BACKEND == URBAN_THREAD_BACKEND_C11
-    if (cnd_init(&cond->handle) != thrd_success) {
+
+    if (COND_INIT(&cond->handle) != THREAD_SUCCESS) {
         free(cond);
-        fatal("cnd_init failed");
+        fatal("Failed to initialize cond");
     }
-#else
-    if (pthread_cond_init(&cond->handle, NULL) != 0) {
-        free(cond);
-        fatal("pthread_cond_init failed");
-    }
-#endif
     return cond;
 }
 
@@ -266,11 +260,8 @@ void condvar_destroy(CondVar *cond) {
     if (cond == NULL) {
         return;
     }
-#if URBAN_THREAD_BACKEND == URBAN_THREAD_BACKEND_C11
-    cnd_destroy(&cond->handle);
-#else
-    pthread_cond_destroy(&cond->handle);
-#endif
+
+    COND_DESTROY(&cond->handle);
     free(cond);
 }
 
@@ -280,43 +271,28 @@ void condvar_wait(CondVar *cond, Mutex *mutex) {
     if (cond == NULL || mutex == NULL) {
         fatal("condvar_wait: null argument");
     }
-#if URBAN_THREAD_BACKEND == URBAN_THREAD_BACKEND_C11
-    if (cnd_wait(&cond->handle, &mutex->handle) != thrd_success) {
-        fatal("cnd_wait failed");
+
+    if (COND_WAIT(&cond->handle, &mutex->handle) != THREAD_SUCCESS) {
+        fatal("Failed to wait on cond");
     }
-#else
-    if (pthread_cond_wait(&cond->handle, &mutex->handle) != 0) {
-        fatal("pthread_cond_wait failed");
-    }
-#endif
 }
 
 void condvar_signal(CondVar *cond) {
     if (cond == NULL) {
         fatal("condvar_signal: null condvar");
     }
-#if URBAN_THREAD_BACKEND == URBAN_THREAD_BACKEND_C11
-    if (cnd_signal(&cond->handle) != thrd_success) {
-        fatal("cnd_signal failed");
+
+    if (COND_SIGNAL(&cond->handle) != THREAD_SUCCESS) {
+        fatal("Failed to signal on cond");
     }
-#else
-    if (pthread_cond_signal(&cond->handle) != 0) {
-        fatal("pthread_cond_signal failed");
-    }
-#endif
 }
 
 void condvar_broadcast(CondVar *cond) {
     if (cond == NULL) {
         fatal("condvar_broadcast: null condvar");
     }
-#if URBAN_THREAD_BACKEND == URBAN_THREAD_BACKEND_C11
-    if (cnd_broadcast(&cond->handle) != thrd_success) {
-        fatal("cnd_broadcast failed");
+
+    if (COND_BROADCAST(&cond->handle) != THREAD_SUCCESS) {
+        fatal("Failed to broadcast on cond");
     }
-#else
-    if (pthread_cond_broadcast(&cond->handle) != 0) {
-        fatal("pthread_cond_broadcast failed");
-    }
-#endif
 }
