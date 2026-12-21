@@ -159,7 +159,7 @@ Fleet *fleet_create(Map *map, const size_t vehicle_count) {
 
     fleet->deps = (FleetDeps){0}; // Será preenchida em fleet_start
     fleet->priority_coord = NULL_COORD;
-    fleet->count = vehicle_count;
+    fleet->count = 0;
 
     fleet->vehicles = calloc(vehicle_count, sizeof *fleet->vehicles);
     GOTO_IF_ALLOC_FAIL(fleet->vehicles, cleanup);
