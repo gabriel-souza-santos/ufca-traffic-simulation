@@ -66,13 +66,13 @@ static void load_simulation_assets(Renderer *renderer, RenderingMode mode);
  * ============================================================================ */
 
 Simulation *simulation_create(void) {
-    srand(time(NULL));
+    srand(time(nullptr));
     DEBUG_INIT("out/debug.log");
 
     Simulation *simulation = malloc(sizeof(Simulation));
     if (!simulation) {
         LOG("Error: failed to allocate memory for 'simulation'.");
-        return NULL;
+        return nullptr;
     }
 
     /* Valores padrão */
@@ -183,7 +183,7 @@ static void cli_prompt_config(ClockTick *out_ticks, RenderingMode *out_mode) {
     if (buffer[0] == 'n' || buffer[0] == 'N') {
         printf("\n> Total ticks [%zu]: ", *out_ticks);
         if (fgets(buffer, sizeof(buffer), stdin) && buffer[0] != '\n') {
-            long ticks = strtol(buffer, NULL, 10);
+            long ticks = strtol(buffer, nullptr, 10);
             if (ticks > 0) {
                 *out_ticks = (ClockTick)ticks;
             }
