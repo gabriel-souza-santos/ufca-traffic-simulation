@@ -184,11 +184,11 @@ Vehicle *vehicle_create(const Map *map, const int id) {
     Vehicle *vehicle = malloc(sizeof(Vehicle));
     if (!vehicle) {
         LOG("Error: failed to allocate memory for 'vehicle'");
-        return NULL;
+        return nullptr;
     }
 
     vehicle->id = id;
-    vehicle->seed = (unsigned)time(NULL) ^ ((unsigned)id * 2654435761u);
+    vehicle->seed = (unsigned)time(nullptr) ^ ((unsigned)id * 2654435761u);
 
     if (id == 0) {
         vehicle->type = AMBULANCE;
@@ -204,7 +204,7 @@ Vehicle *vehicle_create(const Map *map, const int id) {
     if (vehicle->type == NO_VEHICLE) {
         LOG("Error: 'vehicle->type' have not been properly defined.");
         free(vehicle);
-        return NULL;
+        return nullptr;
     }
 
     vehicle->position = map_reserve_spawn_point(map);
@@ -212,7 +212,7 @@ Vehicle *vehicle_create(const Map *map, const int id) {
     if (vehicle->position.x == NULL_COORD.x ||
         vehicle->position.y == NULL_COORD.y) {
         free(vehicle);
-        return NULL;
+        return nullptr;
     }
 
     const TileType tile = map_get_tile_type(map, vehicle->position);
@@ -221,7 +221,7 @@ Vehicle *vehicle_create(const Map *map, const int id) {
     if (vehicle->direction == DIRECTION_NONE) {
         LOG("Error: 'vehicle->direction' have not been properly defined.");
         free(vehicle);
-        return NULL;
+        return nullptr;
     }
 
     return vehicle;
@@ -326,7 +326,7 @@ int vehicle_get_id(const Vehicle *vehicle) {
 }
 
 MapCoord vehicle_get_position(const Vehicle *vehicle) {
-    if (vehicle == NULL) {
+    if (!vehicle) {
         return NULL_COORD;
     }
 
@@ -334,7 +334,7 @@ MapCoord vehicle_get_position(const Vehicle *vehicle) {
 }
 
 VehicleType vehicle_get_type(const Vehicle *vehicle) {
-    if (vehicle == NULL) {
+    if (!vehicle) {
         return NO_VEHICLE;
     }
 
@@ -342,7 +342,7 @@ VehicleType vehicle_get_type(const Vehicle *vehicle) {
 }
 
 Direction vehicle_get_direction(const Vehicle *vehicle) {
-    if (vehicle == NULL) {
+    if (!vehicle) {
         return DIRECTION_NONE;
     }
 
