@@ -20,9 +20,8 @@ target_link_libraries(urban_traffic PRIVATE Threads::Threads)
 if(MSVC)
     target_compile_options(urban_traffic PRIVATE /W4)
 else()
-    target_compile_options(urban_traffic PRIVATE
-            -Wall
-            -Wextra
-            -Wpedantic
-    )
+    target_compile_options(urban_traffic PRIVATE -Wall -Wextra -Wpedantic)
+    if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+        target_compile_options(urban_traffic PRIVATE -Wno-nullability-extension)
+    endif()
 endif()
