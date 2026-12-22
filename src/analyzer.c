@@ -51,7 +51,7 @@ struct Analyzer {
 
 Analyzer *analyzer_create(void) {
     Analyzer *analyzer = malloc(sizeof(Analyzer));
-    RETURN_IF_ALLOC_FAIL(analyzer, NULL);
+    RETURN_IF_ALLOC_FAIL(analyzer, nullptr);
 
     analyzer->deps = (AnalyzerDeps){0};
 
@@ -82,7 +82,7 @@ Analyzer *analyzer_create(void) {
 
     cleanup:
         analyzer_destroy(analyzer);
-        return NULL;
+        return nullptr;
 }
 
 void analyzer_destroy(Analyzer *analyzer) {
@@ -146,13 +146,13 @@ void analyzer_swap_buffers(Analyzer *analyzer) {
 }
 
 void *analyzer_routine(void *args) {
-    RETURN_IF_NULL(args, NULL);
+    RETURN_IF_NULL(args, nullptr);
 
     Analyzer *analyzer = (Analyzer*)args;
     const AnalyzerDeps deps = analyzer->deps;
 
-    RETURN_IF_NULL(deps.clock, NULL);
-    RETURN_IF_NULL(deps.map, NULL);
+    RETURN_IF_NULL(deps.clock, nullptr);
+    RETURN_IF_NULL(deps.map, nullptr);
 
     const size_t map_width = map_get_width(deps.map);
     const size_t map_height = map_get_height(deps.map);
@@ -243,7 +243,7 @@ void analyzer_join(Analyzer *analyzer) {
     RETURN_VOID_IF_NULL(analyzer);
     RETURN_VOID_IF_NULL(analyzer->thread);
 
-    thread_join(analyzer->thread, NULL);
+    thread_join(analyzer->thread, nullptr);
 }
 
 RequestStatus analyzer_get_status(const Analyzer *analyzer, int id) {
