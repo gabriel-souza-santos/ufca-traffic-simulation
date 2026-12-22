@@ -49,6 +49,10 @@ struct Analyzer {
     int active_request;
 };
 
+
+static void *analyzer_routine(void *args);
+
+
 Analyzer *analyzer_create(void) {
     Analyzer *analyzer = malloc(sizeof(Analyzer));
     RETURN_IF_ALLOC_FAIL(analyzer, nullptr);
@@ -145,6 +149,46 @@ void analyzer_swap_buffers(Analyzer *analyzer) {
     }
 }
 
+void analyzer_start(Analyzer *analyzer, const AnalyzerDeps *deps) {
+    RETURN_VOID_IF_NULL(analyzer);
+    RETURN_VOID_IF_NULL(deps);
+    RETURN_VOID_IF_NULL(analyzer->thread);
+
+    analyzer->deps = *deps;
+    thread_start(analyzer->thread, &analyzer_routine, analyzer);
+}
+
+void analyzer_join(Analyzer *analyzer) {
+    RETURN_VOID_IF_NULL(analyzer);
+    RETURN_VOID_IF_NULL(analyzer->thread);
+
+    thread_join(analyzer->thread, nullptr);
+}
+
+RequestStatus analyzer_get_status(const Analyzer *analyzer, int id) {
+    RETURN_IF_NULL(analyzer, REQUEST_EMPTY);
+
+    if (id < 0 || (size_t)id >= VEHICLE_COUNT) {
+        LOG("Error: invalid id: %d. Must be between 0 and %d.",
+            id, VEHICLE_COUNT - 1);
+        return REQUEST_EMPTY;
+    }
+
+    const int active = analyzer->active_request;
+    RequestStatus status;
+
+    LOCK (analyzer->slot_mutex[id]) {
+        status = analyzer->requests[active][id].status;
+    }
+
+    return status;
+}
+
+const MovementRequest *analyzer_get_previous_requests(const Analyzer *analyzer) {
+    const int inactive = 1 - analyzer->active_request;
+    return analyzer->requests[inactive];
+}
+
 static void *analyzer_routine(void *args) {
     RETURN_IF_NULL(args, nullptr);
 
@@ -227,45 +271,4 @@ static void *analyzer_routine(void *args) {
     }
 
     return NULL;
-}
-
-
-void analyzer_start(Analyzer *analyzer, const AnalyzerDeps *deps) {
-    RETURN_VOID_IF_NULL(analyzer);
-    RETURN_VOID_IF_NULL(deps);
-    RETURN_VOID_IF_NULL(analyzer->thread);
-
-    analyzer->deps = *deps;
-    thread_start(analyzer->thread, &analyzer_routine, analyzer);
-}
-
-void analyzer_join(Analyzer *analyzer) {
-    RETURN_VOID_IF_NULL(analyzer);
-    RETURN_VOID_IF_NULL(analyzer->thread);
-
-    thread_join(analyzer->thread, nullptr);
-}
-
-RequestStatus analyzer_get_status(const Analyzer *analyzer, int id) {
-    RETURN_IF_NULL(analyzer, REQUEST_EMPTY);
-
-    if (id < 0 || (size_t)id >= VEHICLE_COUNT) {
-        LOG("Error: invalid id: %d. Must be between 0 and %d.",
-            id, VEHICLE_COUNT - 1);
-        return REQUEST_EMPTY;
-    }
-
-    const int active = analyzer->active_request;
-    RequestStatus status;
-
-    LOCK (analyzer->slot_mutex[id]) {
-        status = analyzer->requests[active][id].status;
-    }
-
-    return status;
-}
-
-const MovementRequest *analyzer_get_previous_requests(const Analyzer *analyzer) {
-    const int inactive = 1 - analyzer->active_request;
-    return analyzer->requests[inactive];
 }

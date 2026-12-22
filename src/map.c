@@ -47,167 +47,11 @@ struct Map {
 };
 
 
-/**
- * @internal
- * @brief Calcula o endereço do tile correspondente a uma coordenada 2D.
- *
- * Converte a coordenada (x, y) para o índice linear no array 1D de tiles
- * (@p map->tiles), assumindo layout row-major (linha por linha).
- *
- * @warning Não realiza verificação de limites (bounds checking);
- *          responsabilidade é do chamador fazer essa verificação.
- *
- * @see map_is_within_bounds()
- */
-static Tile* tile_at(const Map *map, const MapCoord position) {
-    if (!map) {
-        LOG("Error: parameter 'map' is NULL.");
-        return nullptr;
-    }
+static Tile* tile_at(const Map *map, const MapCoord position);
+static bool is_valid_road(const TileType tile_type);
 
-    const size_t index = position.y * map->width + position.x;
-    return &map->tiles[index];
-}
-
-
-/**
- * @internal
- * @brief Verifica se um tipo de tile representa uma via transitável válida.
- *
- * Considera via qualquer uma das quatro orientações de fluxo
- * (TILE_ROAD_UP/DOWN/LEFT/RIGHT). Não inclui TILE_ROAD genérico,
- * TILE_WAIT ou TILE_BLOCKED.
- */
-static bool is_valid_road(const TileType tile_type) {
-    switch (tile_type) {
-        case TILE_ROAD_UP:
-        case TILE_ROAD_DOWN:
-        case TILE_ROAD_LEFT:
-        case TILE_ROAD_RIGHT:
-            return true;
-        default:
-            return false;
-    }
-}
-
-
-/**
- * @internal
- * @brief Determina largura e altura do mapa a partir do arquivo-fonte.
- *
- * Percorre o arquivo caractere a caractere, contando colunas por linha e
- * número de linhas válidas. Espaços são ignorados na contagem de largura;
- * a largura final é definida pela primeira linha não vazia encontrada.
- *
- * @note Utiliza-se @c int (não @c char) para armazenar o retorno,
- *       já que @c fgetc() retorna valores de 0 a 255 ou o macro @c EOF
- *       (-1); um @c char de 8 bits não diferencia @c EOF de um caractere
- *       válido de forma segura.
- *
- * @param file Arquivo já aberto, contendo dados do mapa.
- * @param[out] out_width Largura detectada.
- * @param[out] out_height Altura detectada.
- */
-static void find_dimensions(FILE *file, size_t *out_width, size_t *out_height) {
-    if (!file || !out_width || !out_height) {
-        LOG("Error: NULL pointer encountered.\n"
-            "Passed Arguments:\n"
-            "file: %p,\nout_width: %p,\nout_height: %p.",
-            file, out_width, out_height);
-        return;
-    }
-
-    int symbol;
-    int current_width = 0;
-    size_t width = 0;
-    size_t height = 0;
-
-    rewind(file); // Volta ao início do arquivo
-
-    while ((symbol = fgetc(file)) != EOF) {
-        if (symbol == '\n' || symbol == '\r') {
-            if (current_width > 0) {
-                if (width == 0) width = current_width; // Define a largura baseada na primeira linha válida
-                height++;
-                current_width = 0;
-            }
-        } else if (symbol != ' ') {
-            current_width++;
-        }
-    }
-    // Captura a última linha caso o arquivo não termine com '\n'
-    if (current_width > 0) {
-        if (width == 0) width = current_width;
-        height++;
-    }
-
-    *out_width = width;
-    *out_height = height;
-}
-
-
-/**
- * @internal
- * @brief Preenche as células do mapa a partir do conteúdo do arquivo.
- *
- * Percorre o arquivo aberto, ignorando quebras de linha e espaços,
- * mapeando cada caractere válido para o TileType correspondente.
- * Caracteres não reconhecidos marcam o tile como TILE_BLOCKED e
- * já o definem como ocupado.
- *
- * @param map Mapa já alocado com dimensões e array de tiles definidos.
- * @param file Arquivo de onde os símbolos serão lidos.
- */
-static void fill_tiles(const Map *map, FILE *file) {
-    if (!map) {
-        LOG("Error: parameter 'map' is NULL.");
-        return;
-    }
-
-    int symbol;
-    MapCoord current_position = {0, 0};
-
-    rewind(file); // Volta ao início do arquivo
-
-    while ((symbol = fgetc(file)) != EOF && (size_t)current_position.y < map->height) {
-        // Ignora quebras de linha e avança o eixo Y
-        if (symbol == '\n' || symbol == '\r') {
-            if (current_position.x > 0) {
-                current_position.y++;
-                current_position.x = 0;
-            }
-            continue;
-        }
-
-        if (symbol == ' ') continue; // Ignora espaços em branco
-
-        // Preenche a célula se estiver dentro dos limites lógicos
-        if ((size_t)current_position.x < map->width) {
-            Tile *tile = tile_at(map, current_position);
-
-            switch (symbol) {
-                case TILE_ROAD_UP:
-                case TILE_ROAD_DOWN:
-                case TILE_ROAD_LEFT:
-                case TILE_ROAD_RIGHT:
-                case TILE_TURN_UP:
-                case TILE_TURN_DOWN:
-                case TILE_TURN_LEFT:
-                case TILE_TURN_RIGHT:
-                case TILE_ROAD:
-                case TILE_WAIT:
-                    tile->type = (TileType)symbol;
-                    break;
-
-                default:
-                    tile->type = TILE_BLOCKED;
-                    tile->is_occupied = true;
-                    break;
-            }
-            current_position.x++;
-        }
-    }
-}
+static void find_dimensions(FILE *file, size_t *out_width, size_t *out_height);
+static void fill_tiles(const Map *map, FILE *file);
 
 
 /*
@@ -516,4 +360,167 @@ MapCoord map_reserve_spawn_point(const Map *map) {
     mutex_unlock(map->mutex);
     LOG("Warning: failed to found an available spawn point coordinate.");
     return NULL_COORD;
+}
+
+
+/**
+ * @internal
+ * @brief Calcula o endereço do tile correspondente a uma coordenada 2D.
+ *
+ * Converte a coordenada (x, y) para o índice linear no array 1D de tiles
+ * (@p map->tiles), assumindo layout row-major (linha por linha).
+ *
+ * @warning Não realiza verificação de limites (bounds checking);
+ *          responsabilidade é do chamador fazer essa verificação.
+ *
+ * @see map_is_within_bounds()
+ */
+static Tile* tile_at(const Map *map, const MapCoord position) {
+    if (!map) {
+        LOG("Error: parameter 'map' is NULL.");
+        return nullptr;
+    }
+
+    const size_t index = position.y * map->width + position.x;
+    return &map->tiles[index];
+}
+
+
+/**
+ * @internal
+ * @brief Verifica se um tipo de tile representa uma via transitável válida.
+ *
+ * Considera via qualquer uma das quatro orientações de fluxo
+ * (TILE_ROAD_UP/DOWN/LEFT/RIGHT). Não inclui TILE_ROAD genérico,
+ * TILE_WAIT ou TILE_BLOCKED.
+ */
+static bool is_valid_road(const TileType tile_type) {
+    switch (tile_type) {
+        case TILE_ROAD_UP:
+        case TILE_ROAD_DOWN:
+        case TILE_ROAD_LEFT:
+        case TILE_ROAD_RIGHT:
+            return true;
+        default:
+            return false;
+    }
+}
+
+
+/**
+ * @internal
+ * @brief Determina largura e altura do mapa a partir do arquivo-fonte.
+ *
+ * Percorre o arquivo caractere a caractere, contando colunas por linha e
+ * número de linhas válidas. Espaços são ignorados na contagem de largura;
+ * a largura final é definida pela primeira linha não vazia encontrada.
+ *
+ * @note Utiliza-se @c int (não @c char) para armazenar o retorno,
+ *       já que @c fgetc() retorna valores de 0 a 255 ou o macro @c EOF
+ *       (-1); um @c char de 8 bits não diferencia @c EOF de um caractere
+ *       válido de forma segura.
+ *
+ * @param file Arquivo já aberto, contendo dados do mapa.
+ * @param[out] out_width Largura detectada.
+ * @param[out] out_height Altura detectada.
+ */
+static void find_dimensions(FILE *file, size_t *out_width, size_t *out_height) {
+    if (!file || !out_width || !out_height) {
+        LOG("Error: NULL pointer encountered.\n"
+            "Passed Arguments:\n"
+            "file: %p,\nout_width: %p,\nout_height: %p.",
+            file, out_width, out_height);
+        return;
+    }
+
+    int symbol;
+    int current_width = 0;
+    size_t width = 0;
+    size_t height = 0;
+
+    rewind(file); // Volta ao início do arquivo
+
+    while ((symbol = fgetc(file)) != EOF) {
+        if (symbol == '\n' || symbol == '\r') {
+            if (current_width > 0) {
+                if (width == 0) width = current_width; // Define a largura baseada na primeira linha válida
+                height++;
+                current_width = 0;
+            }
+        } else if (symbol != ' ') {
+            current_width++;
+        }
+    }
+    // Captura a última linha caso o arquivo não termine com '\n'
+    if (current_width > 0) {
+        if (width == 0) width = current_width;
+        height++;
+    }
+
+    *out_width = width;
+    *out_height = height;
+}
+
+
+/**
+ * @internal
+ * @brief Preenche as células do mapa a partir do conteúdo do arquivo.
+ *
+ * Percorre o arquivo aberto, ignorando quebras de linha e espaços,
+ * mapeando cada caractere válido para o TileType correspondente.
+ * Caracteres não reconhecidos marcam o tile como TILE_BLOCKED e
+ * já o definem como ocupado.
+ *
+ * @param map Mapa já alocado com dimensões e array de tiles definidos.
+ * @param file Arquivo de onde os símbolos serão lidos.
+ */
+static void fill_tiles(const Map *map, FILE *file) {
+    if (!map) {
+        LOG("Error: parameter 'map' is NULL.");
+        return;
+    }
+
+    int symbol;
+    MapCoord current_position = {0, 0};
+
+    rewind(file); // Volta ao início do arquivo
+
+    while ((symbol = fgetc(file)) != EOF && (size_t)current_position.y < map->height) {
+        // Ignora quebras de linha e avança o eixo Y
+        if (symbol == '\n' || symbol == '\r') {
+            if (current_position.x > 0) {
+                current_position.y++;
+                current_position.x = 0;
+            }
+            continue;
+        }
+
+        if (symbol == ' ') continue; // Ignora espaços em branco
+
+        // Preenche a célula se estiver dentro dos limites lógicos
+        if ((size_t)current_position.x < map->width) {
+            Tile *tile = tile_at(map, current_position);
+
+            switch (symbol) {
+                case TILE_ROAD_UP:
+                case TILE_ROAD_DOWN:
+                case TILE_ROAD_LEFT:
+                case TILE_ROAD_RIGHT:
+                case TILE_TURN_UP:
+                case TILE_TURN_DOWN:
+                case TILE_TURN_LEFT:
+                case TILE_TURN_RIGHT:
+                case TILE_ROAD:
+                case TILE_WAIT:
+                    tile->type = (TileType)symbol;
+                    break;
+
+                default:
+                    tile->type = TILE_BLOCKED;
+                    tile->is_occupied = true;
+                    break;
+            }
+            current_position.x++;
+        }
+    }
 }

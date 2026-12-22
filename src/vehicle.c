@@ -32,147 +32,13 @@ struct Vehicle {
     unsigned seed;       /**< Semente própria para rand_r (evita data race). */
 };
 
-/**
- * @internal
- * @brief Deriva a direção de movimento a partir do tipo de tile.
- *
- * Mapeia os quatro tipos de via direcional (TILE_ROAD_*) para a Direction
- * correspondente. Em tiles de curva (TILE_TURN_*), decide aleatoriamente
- * se o veículo faz a curva.
- *
- * @param tile_type Tipo de tile a ser interpretado.
- * @param seed Semente do veículo, usada por @c rand_r.
- * @return A direção correspondente, ou DIRECTION_NONE se o tile não definir
- *         um sentido (ex: TILE_ROAD, TILE_WAIT, TILE_BLOCKED) ou se o
- *         veículo optar por não virar.
- */
-static Direction find_direction_from_tile(const TileType tile_type, unsigned *seed) {
-    const bool should_turn = rand_r(seed) % 2 == 0;
 
-    switch (tile_type) {
-        case TILE_ROAD_UP:      return DIRECTION_UP;
-        case TILE_ROAD_DOWN:    return DIRECTION_DOWN;
-        case TILE_ROAD_LEFT:    return DIRECTION_LEFT;
-        case TILE_ROAD_RIGHT:   return DIRECTION_RIGHT;
+static Direction find_direction_from_tile(TileType tile_type, unsigned *seed);
+static MapCoord find_next_position(const Vehicle *vehicle);
 
-        case TILE_TURN_UP:      return should_turn ? DIRECTION_UP    : DIRECTION_NONE;
-        case TILE_TURN_DOWN:    return should_turn ? DIRECTION_DOWN  : DIRECTION_NONE;
-        case TILE_TURN_LEFT:    return should_turn ? DIRECTION_LEFT  : DIRECTION_NONE;
-        case TILE_TURN_RIGHT:   return should_turn ? DIRECTION_RIGHT : DIRECTION_NONE;
-
-        default:                return DIRECTION_NONE;
-    }
-}
-
-/**
- * @internal
- * @brief Projeta a coordenada seguinte no mapa com base na direção atual.
- *
- * @param vehicle Veículo cuja posição e direção servem de base.
- * @return A coordenada adjacente na direção do veículo, ou a posição
- *         atual inalterada caso a direção seja inválida/nula.
- *
- * @warning Não verifica limites do mapa; a validação é do chamador.
- * @see map_is_within_bounds()
- */
-static MapCoord find_next_position(const Vehicle *vehicle) {
-    MapCoord next = vehicle->position;
-
-    switch (vehicle->direction) {
-        case DIRECTION_UP:      next.y--;   break;
-        case DIRECTION_DOWN:    next.y++;   break;
-        case DIRECTION_LEFT:    next.x--;   break;
-        case DIRECTION_RIGHT:   next.x++;   break;
-        default:                            break;
-    }
-
-    return next;
-}
-
-/**
- * @internal
- * @brief Verifica se o veículo está autorizado a mover-se no tick atual
- *        com base na sua velocidade.
- *
- * @return true para ambulância e carro rápido (todo tick), carro médio em
- *         ticks múltiplos de 2 e carro lento em ticks múltiplos de 4.
- * @return false se o veículo for NULL, de tipo inválido ou se a condição
- *         de tick não for satisfeita.
- */
-static bool should_move_now(const Vehicle *vehicle, const Clock *clock) {
-    if (!vehicle) return false;
-
-    const size_t current_tick = clock_get_tick(clock);
-
-    switch (vehicle->type) {
-        case AMBULANCE:     return true;
-        case CAR_FAST:      return true;
-        case CAR_MEDIUM:    return current_tick % 2 == 0;
-        case CAR_SLOW:      return current_tick % 4 == 0;
-        default:            return false;
-    }
-}
-
-/**
- * @internal
- * @brief Verifica se a célula destino é um vizinho ortogonal direto.
- *
- * @return true se o destino estiver dentro do mapa e a exatamente 1 unidade
- *         de distância ortogonal da posição atual.
- * @return false se algum ponteiro for NULL, o destino estiver fora dos
- *         limites, ou o movimento for diagonal/nulo.
- */
-static bool is_adjacent(const Map *map, const Vehicle *vehicle, const MapCoord target) {
-    if (!map || !vehicle) return false;
-
-    if (map_is_within_bounds(map, target) == false) {
-        return false;
-    }
-
-    const MapCoord current = vehicle->position;
-
-    const int diff_x = abs(target.x - current.x);
-    const int diff_y = abs(target.y - current.y);
-
-    return diff_x + diff_y == 1;
-}
-
-/**
- * @internal
- * @brief Determina se o movimento pretendido caracteriza ultrapassagem
- *        lateral proibida em vias de sentido único.
- *
- * @return true se o veículo estiver numa via vertical estrita (`^`/`v`) e
- *         tentar mover-se para os lados, ou numa via horizontal estrita
- *         (`<`/`>`) e tentar mover-se para cima/baixo.
- * @return false se o veículo for NULL, estiver em cruzamento (TILE_ROAD)
- *         ou ponto de espera (TILE_WAIT), ou seguir o fluxo da via.
- */
-static bool is_overtaking(const Map *map, const Vehicle *vehicle, const MapCoord target) {
-    if (!vehicle) return false;
-
-    const MapCoord current_position = vehicle->position;
-    const TileType current_tile = map_get_tile_type(map, current_position);
-
-    // Interseções e pontos de espera permitem conversões/mudanças livres
-    if (current_tile == TILE_ROAD || current_tile == TILE_WAIT) {
-        return false;
-    }
-
-    if (current_tile == TILE_ROAD_UP || current_tile == TILE_ROAD_DOWN) {
-        if (target.x != current_position.x) {
-            return true;
-        }
-    }
-
-    if (current_tile == TILE_ROAD_LEFT || current_tile == TILE_ROAD_RIGHT) {
-        if (target.y != current_position.y) {
-            return true;
-        }
-    }
-
-    return false;
-}
+static bool should_move_now(const Vehicle *vehicle, const Clock *clock);
+static bool is_adjacent(const Map *map, const Vehicle *vehicle, MapCoord target);
+static bool is_overtaking(const Map *map, const Vehicle *vehicle, MapCoord target);
 
 /*
  * ============================================================================
@@ -347,4 +213,147 @@ Direction vehicle_get_direction(const Vehicle *vehicle) {
     }
 
     return vehicle->direction;
+}
+
+
+/**
+ * @internal
+ * @brief Deriva a direção de movimento a partir do tipo de tile.
+ *
+ * Mapeia os quatro tipos de via direcional (TILE_ROAD_*) para a Direction
+ * correspondente. Em tiles de curva (TILE_TURN_*), decide aleatoriamente
+ * se o veículo faz a curva.
+ *
+ * @param tile_type Tipo de tile a ser interpretado.
+ * @param seed Semente do veículo, usada por @c rand_r.
+ * @return A direção correspondente, ou DIRECTION_NONE se o tile não definir
+ *         um sentido (ex: TILE_ROAD, TILE_WAIT, TILE_BLOCKED) ou se o
+ *         veículo optar por não virar.
+ */
+static Direction find_direction_from_tile(const TileType tile_type, unsigned *seed) {
+    const bool should_turn = rand_r(seed) % 2 == 0;
+
+    switch (tile_type) {
+        case TILE_ROAD_UP:      return DIRECTION_UP;
+        case TILE_ROAD_DOWN:    return DIRECTION_DOWN;
+        case TILE_ROAD_LEFT:    return DIRECTION_LEFT;
+        case TILE_ROAD_RIGHT:   return DIRECTION_RIGHT;
+
+        case TILE_TURN_UP:      return should_turn ? DIRECTION_UP    : DIRECTION_NONE;
+        case TILE_TURN_DOWN:    return should_turn ? DIRECTION_DOWN  : DIRECTION_NONE;
+        case TILE_TURN_LEFT:    return should_turn ? DIRECTION_LEFT  : DIRECTION_NONE;
+        case TILE_TURN_RIGHT:   return should_turn ? DIRECTION_RIGHT : DIRECTION_NONE;
+
+        default:                return DIRECTION_NONE;
+    }
+}
+
+/**
+ * @internal
+ * @brief Projeta a coordenada seguinte no mapa com base na direção atual.
+ *
+ * @param vehicle Veículo cuja posição e direção servem de base.
+ * @return A coordenada adjacente na direção do veículo, ou a posição
+ *         atual inalterada caso a direção seja inválida/nula.
+ *
+ * @warning Não verifica limites do mapa; a validação é do chamador.
+ * @see map_is_within_bounds()
+ */
+static MapCoord find_next_position(const Vehicle *vehicle) {
+    MapCoord next = vehicle->position;
+
+    switch (vehicle->direction) {
+        case DIRECTION_UP:      next.y--;   break;
+        case DIRECTION_DOWN:    next.y++;   break;
+        case DIRECTION_LEFT:    next.x--;   break;
+        case DIRECTION_RIGHT:   next.x++;   break;
+        default:                            break;
+    }
+
+    return next;
+}
+
+/**
+ * @internal
+ * @brief Verifica se o veículo está autorizado a mover-se no tick atual
+ *        com base na sua velocidade.
+ *
+ * @return true para ambulância e carro rápido (todo tick), carro médio em
+ *         ticks múltiplos de 2 e carro lento em ticks múltiplos de 4.
+ * @return false se o veículo for NULL, de tipo inválido ou se a condição
+ *         de tick não for satisfeita.
+ */
+static bool should_move_now(const Vehicle *vehicle, const Clock *clock) {
+    if (!vehicle) return false;
+
+    const size_t current_tick = clock_get_tick(clock);
+
+    switch (vehicle->type) {
+        case AMBULANCE:     return true;
+        case CAR_FAST:      return true;
+        case CAR_MEDIUM:    return current_tick % 2 == 0;
+        case CAR_SLOW:      return current_tick % 4 == 0;
+        default:            return false;
+    }
+}
+
+/**
+ * @internal
+ * @brief Verifica se a célula destino é um vizinho ortogonal direto.
+ *
+ * @return true se o destino estiver dentro do mapa e a exatamente 1 unidade
+ *         de distância ortogonal da posição atual.
+ * @return false se algum ponteiro for NULL, o destino estiver fora dos
+ *         limites, ou o movimento for diagonal/nulo.
+ */
+static bool is_adjacent(const Map *map, const Vehicle *vehicle, const MapCoord target) {
+    if (!map || !vehicle) return false;
+
+    if (map_is_within_bounds(map, target) == false) {
+        return false;
+    }
+
+    const MapCoord current = vehicle->position;
+
+    const int diff_x = abs(target.x - current.x);
+    const int diff_y = abs(target.y - current.y);
+
+    return diff_x + diff_y == 1;
+}
+
+/**
+ * @internal
+ * @brief Determina se o movimento pretendido caracteriza ultrapassagem
+ *        lateral proibida em vias de sentido único.
+ *
+ * @return true se o veículo estiver numa via vertical estrita (`^`/`v`) e
+ *         tentar mover-se para os lados, ou numa via horizontal estrita
+ *         (`<`/`>`) e tentar mover-se para cima/baixo.
+ * @return false se o veículo for NULL, estiver em cruzamento (TILE_ROAD)
+ *         ou ponto de espera (TILE_WAIT), ou seguir o fluxo da via.
+ */
+static bool is_overtaking(const Map *map, const Vehicle *vehicle, const MapCoord target) {
+    if (!vehicle) return false;
+
+    const MapCoord current_position = vehicle->position;
+    const TileType current_tile = map_get_tile_type(map, current_position);
+
+    // Interseções e pontos de espera permitem conversões/mudanças livres
+    if (current_tile == TILE_ROAD || current_tile == TILE_WAIT) {
+        return false;
+    }
+
+    if (current_tile == TILE_ROAD_UP || current_tile == TILE_ROAD_DOWN) {
+        if (target.x != current_position.x) {
+            return true;
+        }
+    }
+
+    if (current_tile == TILE_ROAD_LEFT || current_tile == TILE_ROAD_RIGHT) {
+        if (target.y != current_position.y) {
+            return true;
+        }
+    }
+
+    return false;
 }

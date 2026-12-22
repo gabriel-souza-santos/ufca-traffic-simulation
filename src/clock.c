@@ -38,6 +38,9 @@ struct Clock {
 };
 
 
+static void *clock_routine(void *args);
+
+
 /**
  * @internal
  * @brief Implementação da criação do relógio.
@@ -123,53 +126,6 @@ ClockTick clock_get_total_ticks(const Clock *clock) {
 }
 
 
-/**
- * @internal
- * @brief Implementação do laço principal da thread do relógio.
- *
- * A cada iteração, bloqueia em @c cond_clock enquanto
- * @c completed_count for menor que @c total_workers — isto é, espera que todos
- * os trabalhadores sinalizem conclusão do tick atual. Ao acordar, zera
- * @c completed_count, incrementa o tick atual e libera todos os trabalhadores de
- * uma vez com @c pthread_cond_broadcast em @c cond_workers.
- *
- * @note O uso de @c while (em vez de @c if) ao redor de @c pthread_cond_wait
- * protege contra despertar repentino (spurious wakeup) de uma thread.
- */
-static void *clock_routine(void *args) {
-    RETURN_IF_NULL(args, nullptr);
-
-    Clock *clock = (Clock *)args;
-    const ClockDeps deps = clock->deps;
-
-    RETURN_IF_NULL(deps.analyzer, nullptr);
-    RETURN_IF_NULL(deps.signals, nullptr);
-
-    for (ClockTick t = 0; t < clock->total_ticks; t++) {
-        LOCK (clock->mutex) {
-            while (clock->completed_count < clock->total_workers) {
-                condvar_wait(clock->cond_clock, clock->mutex);
-            }
-
-            analyzer_swap_buffers(deps.analyzer);
-            signals_swap_buffers(deps.signals);
-            clock->completed_count = 0;
-            clock->current_tick++;
-
-            condvar_broadcast(clock->cond_workers);
-        }
-
-        struct timespec sleep_time = {
-            .tv_sec = 0,
-            .tv_nsec = 750000000L, // (0.75 s)
-        };
-        nanosleep(&sleep_time, NULL);
-    }
-
-    return nullptr;
-}
-
-
 void clock_start(Clock *clock, ClockDeps *deps) {
     RETURN_VOID_IF_NULL(clock);
     RETURN_VOID_IF_NULL(deps);
@@ -216,4 +172,50 @@ void clock_signal(Clock *clock, ClockTick tick) {
             condvar_wait(clock->cond_workers, clock->mutex);
         }
     }
+}
+
+/**
+ * @internal
+ * @brief Implementação do laço principal da thread do relógio.
+ *
+ * A cada iteração, bloqueia em @c cond_clock enquanto
+ * @c completed_count for menor que @c total_workers — isto é, espera que todos
+ * os trabalhadores sinalizem conclusão do tick atual. Ao acordar, zera
+ * @c completed_count, incrementa o tick atual e libera todos os trabalhadores de
+ * uma vez com @c pthread_cond_broadcast em @c cond_workers.
+ *
+ * @note O uso de @c while (em vez de @c if) ao redor de @c pthread_cond_wait
+ * protege contra despertar repentino (spurious wakeup) de uma thread.
+ */
+static void *clock_routine(void *args) {
+    RETURN_IF_NULL(args, nullptr);
+
+    Clock *clock = (Clock *)args;
+    const ClockDeps deps = clock->deps;
+
+    RETURN_IF_NULL(deps.analyzer, nullptr);
+    RETURN_IF_NULL(deps.signals, nullptr);
+
+    for (ClockTick t = 0; t < clock->total_ticks; t++) {
+        LOCK (clock->mutex) {
+            while (clock->completed_count < clock->total_workers) {
+                condvar_wait(clock->cond_clock, clock->mutex);
+            }
+
+            analyzer_swap_buffers(deps.analyzer);
+            signals_swap_buffers(deps.signals);
+            clock->completed_count = 0;
+            clock->current_tick++;
+
+            condvar_broadcast(clock->cond_workers);
+        }
+
+        struct timespec sleep_time = {
+            .tv_sec = 0,
+            .tv_nsec = 750000000L, // (0.75 s)
+        };
+        nanosleep(&sleep_time, NULL);
+    }
+
+    return nullptr;
 }

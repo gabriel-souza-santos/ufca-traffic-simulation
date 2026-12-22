@@ -100,14 +100,13 @@ struct Signals {
 static bool is_horizontal(Direction direction);
 
 static void update_targets(const Signals *signals, MapCoord priority);
-
-static void transition_light(SignalsState *light_state);
-
 static void update_cycle(Signals *signals);
 
+static void transition_light(SignalsState *light_state);
 static int find_light(const Signals *signals, MapCoord position);
 
 static void publish_state(const Signals *signals);
+static void *signals_routine(void *args);
 
 /**
  * @brief Cria e inicializa uma nova instância do controlador de semáforos.
@@ -299,65 +298,6 @@ void signals_destroy(Signals *signals) {
     free(signals);
 }
 
-/**
- * @brief Thread principal responsável pelo gerenciamento dos semáforos.
- *
- * @details
- * Esta função permanece executando durante toda a simulação,
- * sincronizando o controlador de semáforos com o relógio global.
- *
- * Ao final do processamento de cada tick, a thread sinaliza ao módulo
- * Clock que concluiu seu trabalho através de clock_signal(). Dessa forma,
- * o controlador participa da barreira de sincronização juntamente com
- * as demais threads da simulação.
- *
- * Para cada tick são executadas as seguintes etapas:
- * - aguardar o próximo tick;
- * - proteger o controlador por meio do mutex;
- * - verificar prioridade de ambulância;
- * - calcular o estado alvo das luzes;
- * - atualizar a máquina de estados;
- * - liberar o mutex;
- * - informar ao relógio que terminou o processamento daquele tick.
- *
- * @param args Ponteiro para SignalsArgs.
- *
- * @return NULL.
- */
-static void *signals_routine(void *args) {
-    RETURN_IF_NULL(args, nullptr);
-
-    Signals *signals = (Signals *)args;
-    const SignalsDeps deps = signals->deps;
-
-    RETURN_IF_NULL(deps.clock, nullptr);
-    RETURN_IF_NULL(deps.fleet, nullptr);
-
-    const ClockTick total_ticks = clock_get_total_ticks(deps.clock);
-    for (ClockTick t = 0; t < total_ticks; t++) {
-        const ClockTick current_tick = clock_get_tick(deps.clock);
-
-        LOCK (signals->mutex) {
-            // Captura a coordenada de prioridade ativa da ambulância
-            const MapCoord priority = fleet_get_priority_coord(deps.fleet);
-
-            // Passa a coordenada capturada para a atualização de alvos
-            update_targets(signals, priority);
-
-            // Executa uma etapa da máquina de estados.
-            update_cycle(signals);
-
-            // Registra o último tick processado.
-            signals->last_tick = current_tick;
-        }
-
-        publish_state(signals);
-        clock_signal(deps.clock, current_tick);
-    }
-
-    return nullptr;
-}
-
 void signals_start(Signals *signals, SignalsDeps *deps) {
     RETURN_VOID_IF_NULL(signals);
     RETURN_VOID_IF_NULL(deps);
@@ -468,6 +408,67 @@ void signals_swap_buffers(Signals *signals) {
 const SignalsBuffer *signals_get_last_state(const Signals *signals) {
     return &signals->buffers[1 - signals->active_buffer];
 }
+
+
+/**
+ * @brief Thread principal responsável pelo gerenciamento dos semáforos.
+ *
+ * @details
+ * Esta função permanece executando durante toda a simulação,
+ * sincronizando o controlador de semáforos com o relógio global.
+ *
+ * Ao final do processamento de cada tick, a thread sinaliza ao módulo
+ * Clock que concluiu seu trabalho através de clock_signal(). Dessa forma,
+ * o controlador participa da barreira de sincronização juntamente com
+ * as demais threads da simulação.
+ *
+ * Para cada tick são executadas as seguintes etapas:
+ * - aguardar o próximo tick;
+ * - proteger o controlador por meio do mutex;
+ * - verificar prioridade de ambulância;
+ * - calcular o estado alvo das luzes;
+ * - atualizar a máquina de estados;
+ * - liberar o mutex;
+ * - informar ao relógio que terminou o processamento daquele tick.
+ *
+ * @param args Ponteiro para SignalsArgs.
+ *
+ * @return NULL.
+ */
+static void *signals_routine(void *args) {
+    RETURN_IF_NULL(args, nullptr);
+
+    Signals *signals = (Signals *)args;
+    const SignalsDeps deps = signals->deps;
+
+    RETURN_IF_NULL(deps.clock, nullptr);
+    RETURN_IF_NULL(deps.fleet, nullptr);
+
+    const ClockTick total_ticks = clock_get_total_ticks(deps.clock);
+    for (ClockTick t = 0; t < total_ticks; t++) {
+        const ClockTick current_tick = clock_get_tick(deps.clock);
+
+        LOCK (signals->mutex) {
+            // Captura a coordenada de prioridade ativa da ambulância
+            const MapCoord priority = fleet_get_priority_coord(deps.fleet);
+
+            // Passa a coordenada capturada para a atualização de alvos
+            update_targets(signals, priority);
+
+            // Executa uma etapa da máquina de estados.
+            update_cycle(signals);
+
+            // Registra o último tick processado.
+            signals->last_tick = current_tick;
+        }
+
+        publish_state(signals);
+        clock_signal(deps.clock, current_tick);
+    }
+
+    return nullptr;
+}
+
 
 /**
  * @internal

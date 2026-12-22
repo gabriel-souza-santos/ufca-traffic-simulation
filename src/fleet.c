@@ -46,99 +46,13 @@ struct Fleet {
     bool running;             /**< true entre fleet_start e fleet_join. */
 };
 
-/*
- * ============================================================================
- * Funções internas
- * ============================================================================
- */
 
-static bool is_valid_coord(const MapCoord coord) {
-    return coord.x != NULL_COORD.x || coord.y != NULL_COORD.y;
-}
+static bool is_valid_coord(MapCoord coord);
+static bool same_coord(const MapCoord a, MapCoord b);
 
-static bool same_coord(const MapCoord a, const MapCoord b) {
-    return a.x == b.x && a.y == b.y;
-}
+static void refresh_priority_locked(Fleet *fleet);
+static void *fleet_vehicle_routine(void *args);
 
-/**
- * @internal
- * @brief Recalcula @c priority_coord a partir de todas as ambulâncias.
- *
- * @pre O mutex da frota deve estar travado pelo chamador.
- *
- * Vale a primeira ambulância (por id) com coordenada válida. Como o valor é
- * recalculado do zero, várias ambulâncias não se sobrescrevem às cegas.
- */
-static void refresh_priority_locked(Fleet *fleet) {
-    MapCoord result = NULL_COORD;
-
-    for (size_t i = 0; i < fleet->count; i++) {
-        const MapCoord candidate = vehicle_priority_coord(fleet->vehicles[i]);
-
-        if (is_valid_coord(candidate)) {
-            result = candidate;
-            break;
-        }
-    }
-
-    fleet->priority_coord = result;
-}
-
-/**
- * @internal
- * @brief Rotina executada pela thread de cada veículo.
- *
- * A cada tick: planeja a intenção de movimento (@c vehicle_plan_move),
- * submete ao Analisador, bloqueia até o veredito e, se aprovado, aplica o
- * movimento e atualiza o estado global sob o mutex da frota.
- */
-static void *fleet_vehicle_routine(void *args) {
-    RETURN_IF_NULL(args, nullptr);
-
-    VehicleContext *ctx = args;
-
-    RETURN_IF_NULL(ctx->fleet, nullptr);
-    RETURN_IF_NULL(ctx->vehicle, nullptr);
-
-    Fleet *fleet = ctx->fleet;
-    Vehicle *vehicle = ctx->vehicle;
-    const FleetDeps deps = fleet->deps;
-
-    RETURN_IF_NULL(deps.clock, nullptr);
-    RETURN_IF_NULL(deps.analyzer, nullptr);
-    RETURN_IF_NULL(deps.map, nullptr);
-    RETURN_IF_NULL(deps.signals, nullptr);
-
-    const int id = vehicle_get_id(vehicle);
-    const bool is_ambulance = vehicle_get_type(vehicle) == AMBULANCE;
-    const ClockTick total_ticks = clock_get_total_ticks(deps.clock);
-
-    for (ClockTick t = 0; t < total_ticks; t++) {
-        const ClockTick current_tick = clock_get_tick(deps.clock);
-
-        // Só esta thread escreve no próprio veículo, então ler sem lock é seguro.
-        const MovementRequest request = vehicle_plan_move(
-            vehicle, deps.map, deps.clock, deps.signals);
-
-        // Bloqueia a thread do veículo até que o Analisador decida por todos
-        analyzer_request(deps.analyzer, id, request);
-        const RequestStatus verdict = analyzer_get_status(deps.analyzer, id);
-
-        if (verdict == REQUEST_APPROVED && !same_coord(request.from, request.to)) {
-            LOCK (fleet->mutex) {
-                vehicle_move_to(vehicle, deps.map, request.to);
-
-                if (is_ambulance) {
-                    refresh_priority_locked(fleet);
-                }
-            }
-        }
-
-        clock_signal(deps.clock, current_tick);
-    }
-
-    return nullptr;
-}
 
 /*
  * ============================================================================
@@ -330,4 +244,99 @@ MapCoord fleet_get_priority_coord(const Fleet *fleet) {
     }
 
     return priority;
+}
+
+
+/*
+ * ============================================================================
+ * Funções internas
+ * ============================================================================
+ */
+
+static bool is_valid_coord(const MapCoord coord) {
+    return coord.x != NULL_COORD.x || coord.y != NULL_COORD.y;
+}
+
+static bool same_coord(const MapCoord a, const MapCoord b) {
+    return a.x == b.x && a.y == b.y;
+}
+
+/**
+ * @internal
+ * @brief Recalcula @c priority_coord a partir de todas as ambulâncias.
+ *
+ * @pre O mutex da frota deve estar travado pelo chamador.
+ *
+ * Vale a primeira ambulância (por id) com coordenada válida. Como o valor é
+ * recalculado do zero, várias ambulâncias não se sobrescrevem às cegas.
+ */
+static void refresh_priority_locked(Fleet *fleet) {
+    MapCoord result = NULL_COORD;
+
+    for (size_t i = 0; i < fleet->count; i++) {
+        const MapCoord candidate = vehicle_priority_coord(fleet->vehicles[i]);
+
+        if (is_valid_coord(candidate)) {
+            result = candidate;
+            break;
+        }
+    }
+
+    fleet->priority_coord = result;
+}
+
+/**
+ * @internal
+ * @brief Rotina executada pela thread de cada veículo.
+ *
+ * A cada tick: planeja a intenção de movimento (@c vehicle_plan_move),
+ * submete ao Analisador, bloqueia até o veredito e, se aprovado, aplica o
+ * movimento e atualiza o estado global sob o mutex da frota.
+ */
+static void *fleet_vehicle_routine(void *args) {
+    RETURN_IF_NULL(args, nullptr);
+
+    VehicleContext *ctx = args;
+
+    RETURN_IF_NULL(ctx->fleet, nullptr);
+    RETURN_IF_NULL(ctx->vehicle, nullptr);
+
+    Fleet *fleet = ctx->fleet;
+    Vehicle *vehicle = ctx->vehicle;
+    const FleetDeps deps = fleet->deps;
+
+    RETURN_IF_NULL(deps.clock, nullptr);
+    RETURN_IF_NULL(deps.analyzer, nullptr);
+    RETURN_IF_NULL(deps.map, nullptr);
+    RETURN_IF_NULL(deps.signals, nullptr);
+
+    const int id = vehicle_get_id(vehicle);
+    const bool is_ambulance = vehicle_get_type(vehicle) == AMBULANCE;
+    const ClockTick total_ticks = clock_get_total_ticks(deps.clock);
+
+    for (ClockTick t = 0; t < total_ticks; t++) {
+        const ClockTick current_tick = clock_get_tick(deps.clock);
+
+        // Só esta thread escreve no próprio veículo, então ler sem lock é seguro.
+        const MovementRequest request = vehicle_plan_move(
+            vehicle, deps.map, deps.clock, deps.signals);
+
+        // Bloqueia a thread do veículo até que o Analisador decida por todos
+        analyzer_request(deps.analyzer, id, request);
+        const RequestStatus verdict = analyzer_get_status(deps.analyzer, id);
+
+        if (verdict == REQUEST_APPROVED && !same_coord(request.from, request.to)) {
+            LOCK (fleet->mutex) {
+                vehicle_move_to(vehicle, deps.map, request.to);
+
+                if (is_ambulance) {
+                    refresh_priority_locked(fleet);
+                }
+            }
+        }
+
+        clock_signal(deps.clock, current_tick);
+    }
+
+    return nullptr;
 }

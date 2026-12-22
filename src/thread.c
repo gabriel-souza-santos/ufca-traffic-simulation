@@ -89,23 +89,8 @@
 #   define COND_BROADCAST(cond) pthread_cond_broadcast(cond)
 #endif
 
-/* ========================================================================
- * Utilitários internos
- * ====================================================================== */
-
-/* A API do header não tem códigos de erro, então falhas são fatais. */
-static void fatal(const char *msg) {
-    fprintf(stderr, "urban_traffic/thread: %s\n", msg);
-    abort();
-}
-
-static void *xcalloc(size_t size) {
-    void *p = calloc(1, size);
-    if (!p) {
-        fatal("out of memory");
-    }
-    return p;
-}
+static void fatal(const char *msg);
+static void *xcalloc(size_t size);
 
 /* ========================================================================
  * Thread
@@ -286,4 +271,22 @@ void condvar_broadcast(CondVar *cond) {
     if (COND_BROADCAST(&cond->handle) != THREAD_SUCCESS) {
         fatal("Failed to broadcast on cond");
     }
+}
+
+/* ========================================================================
+ * Utilitários internos
+ * ====================================================================== */
+
+/* A API do header não tem códigos de erro, então falhas são fatais. */
+static void fatal(const char *msg) {
+    fprintf(stderr, "urban_traffic/thread: %s\n", msg);
+    abort();
+}
+
+static void *xcalloc(size_t size) {
+    void *p = calloc(1, size);
+    if (!p) {
+        fatal("out of memory");
+    }
+    return p;
 }
