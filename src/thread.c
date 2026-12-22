@@ -51,7 +51,7 @@
 #   define THREAD_ROUTINE_RETURN int
 
 #   define THREAD_CREATE(thread, func, arg) thrd_create(thread, func, arg)
-#   define THREAD_JOIN(thread) thrd_join(thread, NULL)
+#   define THREAD_JOIN(thread) thrd_join(thread, nullptr)
 
 #   define MUTEX_INIT(mutex) mtx_init(mutex, mtx_plain)
 #   define MUTEX_DESTROY(mutex) mtx_destroy(mutex)
@@ -74,15 +74,15 @@
 #   define THREAD_SUCCESS 0
 #   define THREAD_ROUTINE_RETURN void*
 
-#   define THREAD_CREATE(thread, func, arg) pthread_create(thread, NULL, func, arg)
-#   define THREAD_JOIN(thread) pthread_join(thread, NULL)
+#   define THREAD_CREATE(thread, func, arg) pthread_create(thread, nullptr, func, arg)
+#   define THREAD_JOIN(thread) pthread_join(thread, nullptr)
 
-#   define MUTEX_INIT(mutex) pthread_mutex_init(mutex, NULL)
+#   define MUTEX_INIT(mutex) pthread_mutex_init(mutex, nullptr)
 #   define MUTEX_DESTROY(mutex) pthread_mutex_destroy(mutex)
 #   define MUTEX_LOCK(mutex) pthread_mutex_lock(mutex)
 #   define MUTEX_UNLOCK(mutex) pthread_mutex_unlock(mutex)
 
-#   define COND_INIT(cond) pthread_cond_init(cond, NULL)
+#   define COND_INIT(cond) pthread_cond_init(cond, nullptr)
 #   define COND_DESTROY(cond) pthread_cond_destroy(cond)
 #   define COND_WAIT(cond, mutex) pthread_cond_wait(cond, mutex)
 #   define COND_SIGNAL(cond) pthread_cond_signal(cond)
@@ -101,7 +101,7 @@ static void fatal(const char *msg) {
 
 static void *xcalloc(size_t size) {
     void *p = calloc(1, size);
-    if (p == NULL) {
+    if (!p) {
         fatal("out of memory");
     }
     return p;
@@ -135,18 +135,18 @@ static THREAD_ROUTINE_RETURN thread_trampoline(void *arg) {
 Thread *thread_create(void) { return xcalloc(sizeof(Thread)); }
 
 void thread_destroy(Thread *thread) {
-    if (thread == NULL) {
+    if (!thread) {
         return;
     }
     /* Liberar uma thread ainda em execução seria use-after-free; espera ela. */
     if (thread->started && !thread->joined) {
-        thread_join(thread, NULL);
+        thread_join(thread, nullptr);
     }
     free(thread);
 }
 
 void thread_start(Thread *thread, ThreadRoutine start_routine, void *args) {
-    if (thread == NULL || start_routine == NULL) {
+    if (!thread || !start_routine) {
         fatal("thread_start: null argument");
     }
     if (thread->started) {
@@ -155,7 +155,7 @@ void thread_start(Thread *thread, ThreadRoutine start_routine, void *args) {
 
     thread->routine = start_routine;
     thread->args = args;
-    thread->result = NULL;
+    thread->result = nullptr;
 
     if (THREAD_CREATE(&thread->handle, thread_trampoline, thread) != THREAD_SUCCESS) {
         fatal("Failed to start thread");
@@ -165,7 +165,7 @@ void thread_start(Thread *thread, ThreadRoutine start_routine, void *args) {
 }
 
 void thread_join(Thread *thread, void **retval) {
-    if (thread == NULL) {
+    if (!thread) {
         fatal("thread_join: null thread was passed");
     }
 
@@ -177,7 +177,7 @@ void thread_join(Thread *thread, void **retval) {
     }
 
     /* Se nunca foi iniciada, result é NULL (calloc). */
-    if (retval != NULL) {
+    if (retval != nullptr) {
         *retval = thread->result;
     }
 }
@@ -201,7 +201,7 @@ Mutex *mutex_create(void) {
 }
 
 void mutex_destroy(Mutex *mutex) {
-    if (mutex == NULL) {
+    if (!mutex) {
         return;
     }
 
@@ -210,7 +210,7 @@ void mutex_destroy(Mutex *mutex) {
 }
 
 void mutex_lock(Mutex *mutex) {
-    if (mutex == NULL) {
+    if (!mutex) {
         fatal("mutex_lock: null mutex");
     }
 
@@ -220,7 +220,7 @@ void mutex_lock(Mutex *mutex) {
 }
 
 void mutex_unlock(Mutex *mutex) {
-    if (mutex == NULL) {
+    if (!mutex) {
         fatal("mutex_unlock: null mutex");
     }
 
@@ -248,7 +248,7 @@ CondVar *condvar_create(void) {
 }
 
 void condvar_destroy(CondVar *cond) {
-    if (cond == NULL) {
+    if (!cond) {
         return;
     }
 
@@ -259,7 +259,7 @@ void condvar_destroy(CondVar *cond) {
 /* O mutex deve estar travado pela thread chamadora. Pode haver spurious
  * wakeups: sempre chame dentro de um `while (!condicao)`. */
 void condvar_wait(CondVar *cond, Mutex *mutex) {
-    if (cond == NULL || mutex == NULL) {
+    if (!cond || !mutex) {
         fatal("condvar_wait: null argument");
     }
 
@@ -269,7 +269,7 @@ void condvar_wait(CondVar *cond, Mutex *mutex) {
 }
 
 void condvar_signal(CondVar *cond) {
-    if (cond == NULL) {
+    if (!cond) {
         fatal("condvar_signal: null condvar");
     }
 
@@ -279,7 +279,7 @@ void condvar_signal(CondVar *cond) {
 }
 
 void condvar_broadcast(CondVar *cond) {
-    if (cond == NULL) {
+    if (!cond) {
         fatal("condvar_broadcast: null condvar");
     }
 
