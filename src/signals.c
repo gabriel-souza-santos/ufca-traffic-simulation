@@ -134,12 +134,12 @@ static void publish_state(const Signals *signals);
  * @retval Signals* Ponteiro para o controlador inicializado.
  */
 Signals *signals_create(const Map *map, const int num, const Intersection *intersections) {
-    RETURN_IF_NULL(map, NULL);
-    RETURN_IF_NULL(intersections, NULL);
+    RETURN_IF_NULL(map, nullptr);
+    RETURN_IF_NULL(intersections, nullptr);
 
     if (num <= 0) {
         LOG("Error: the number of intersections must be grater than zero.");
-        return NULL;
+        return nullptr;
     }
 
     /*
@@ -263,7 +263,7 @@ Signals *signals_create(const Map *map, const int num, const Intersection *inter
 
     cleanup:
         signals_destroy(signals);
-        return NULL;
+        return nullptr;
 }
 
 
@@ -325,13 +325,13 @@ void signals_destroy(Signals *signals) {
  * @return NULL.
  */
 void *signals_routine(void *args) {
-    RETURN_IF_NULL(args, NULL);
+    RETURN_IF_NULL(args, nullptr);
 
     Signals *signals = (Signals *)args;
     const SignalsDeps deps = signals->deps;
 
-    RETURN_IF_NULL(deps.clock, NULL);
-    RETURN_IF_NULL(deps.fleet, NULL);
+    RETURN_IF_NULL(deps.clock, nullptr);
+    RETURN_IF_NULL(deps.fleet, nullptr);
 
     const ClockTick total_ticks = clock_get_total_ticks(deps.clock);
     for (ClockTick t = 0; t < total_ticks; t++) {
@@ -355,7 +355,7 @@ void *signals_routine(void *args) {
         clock_signal(deps.clock, current_tick);
     }
 
-    return NULL;
+    return nullptr;
 }
 
 void signals_start(Signals *signals, SignalsDeps *deps) {
@@ -370,7 +370,7 @@ void signals_start(Signals *signals, SignalsDeps *deps) {
 void signals_join(Signals *signals) {
     if (!signals || !signals->thread) return;
 
-    thread_join(signals->thread, NULL);
+    thread_join(signals->thread, nullptr);
 }
 
 /**
@@ -395,7 +395,7 @@ void signals_join(Signals *signals) {
  */
 
 TrafficLightColor signals_get_color(const Signals *signals, const MapCoord position) {
-    if (signals == NULL) {
+    if (signals == nullptr) {
         LOG("Error: parameter 'signals' cannot be NULL.");
         return TRAFFIC_LIGHT_NONE;
     }
