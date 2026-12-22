@@ -62,7 +62,7 @@ struct Map {
 static Tile* tile_at(const Map *map, const MapCoord position) {
     if (!map) {
         LOG("Error: parameter 'map' is NULL.");
-        return NULL;
+        return nullptr;
     }
 
     const size_t index = position.y * map->width + position.x;
@@ -232,13 +232,13 @@ static void fill_tiles(const Map *map, FILE *file) {
 Map *map_create(const char *file_path) {
     if (!file_path) {
         LOG("Error: file path not provided.");
-        return NULL;
+        return nullptr;
     }
 
     FILE *file = fopen(file_path, "r");
     if (!file) {
         LOG("Error: failed to open file '%s'.", file_path);
-        return NULL;
+        return nullptr;
     }
 
     size_t width = 0;
@@ -254,7 +254,7 @@ Map *map_create(const char *file_path) {
             "Width and Height are calculated from valid characters.",
             file_path, width, height);
         fclose(file);
-        return NULL;
+        return nullptr;
     }
 
     // Alocação da estrutura do Map
@@ -262,7 +262,7 @@ Map *map_create(const char *file_path) {
     if (!map) {
         LOG("Error: failed to allocate memory for 'map'.");
         fclose(file);
-        return NULL;
+        return nullptr;
     }
 
     map->width = width;
@@ -273,7 +273,7 @@ Map *map_create(const char *file_path) {
         LOG("Error: failed to initialize 'map->mutex'.");
         free(map);
         fclose(file);
-        return NULL;
+        return nullptr;
     }
 
     /*
@@ -286,7 +286,7 @@ Map *map_create(const char *file_path) {
         LOG("Error: failed to allocate memory for 'map->tiles'.");
         free(map);
         fclose(file);
-        return NULL;
+        return nullptr;
     }
 
     fill_tiles(map, file);
