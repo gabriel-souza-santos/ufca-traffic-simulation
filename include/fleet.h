@@ -21,6 +21,8 @@
 #include "clock.h"
 #include "map.h"
 #include "vehicle.h" /* também traz o forward declaration de Signals */
+#include "nullability.h"
+ASSUME_NONNULL_BEGIN
 
 constexpr size_t MAX_VEHICLE_COUNT = 20;
 constexpr size_t MIN_VEHICLE_COUNT = 10;
@@ -79,7 +81,7 @@ constexpr VehicleSnapshot VEHICLE_SNAPSHOT_NULL = {
  * @return A frota, ou NULL se algum parâmetro for inválido, faltar memória
  *         ou algum veículo não puder ser criado.
  */
-Fleet *fleet_create(const Map *map, size_t vehicle_count);
+Fleet *NULLABLE fleet_create(const Map *map, size_t vehicle_count);
 
 /**
  * @brief Cria e inicia uma thread por veículo.
@@ -102,7 +104,7 @@ void fleet_join(Fleet *fleet);
  * Se a frota ainda estiver em execução, chama @c fleet_join antes. Aceita
  * NULL e frotas parcialmente construídas.
  */
-void fleet_destroy(Fleet *fleet);
+void fleet_destroy(Fleet *NULLABLE fleet);
 
 /*
  * ============================================================================
@@ -146,4 +148,5 @@ Direction fleet_get_direction(const Fleet *fleet, size_t index);
  */
 MapCoord fleet_get_priority_coord(const Fleet *fleet);
 
+ASSUME_NONNULL_END
 #endif // URBAN_TRAFFIC_FLEET_H

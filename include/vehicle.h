@@ -21,6 +21,9 @@
 #include "clock.h"
 #include "map.h"
 
+#include "nullability.h"
+ASSUME_NONNULL_BEGIN
+
 /** @name Estruturas de dados */
 /** @{ */
 
@@ -86,13 +89,13 @@ typedef struct Vehicle Vehicle;
  * @note Não é thread-safe em relação ao mapa: chame de forma sequencial
  *       (a Fleet já faz isso).
  */
-Vehicle *vehicle_create(const Map *map, int id);
+Vehicle *NULLABLE vehicle_create(const Map *map, int id);
 
 /**
  * @brief Destrói um veículo e libera seus recursos.
  * @param vehicle Ponteiro para o veículo a ser destruído.
  */
-void vehicle_destroy(Vehicle *vehicle);
+void vehicle_destroy(Vehicle *NULLABLE vehicle);
 
 /**
  * @brief Decide a intenção de movimento do veículo no tick atual.
@@ -156,4 +159,5 @@ VehicleType vehicle_get_type(const Vehicle *vehicle);
 /** @brief Retorna a direção atual do veículo, ou DIRECTION_NONE se NULL. */
 Direction vehicle_get_direction(const Vehicle *vehicle);
 
+ASSUME_NONNULL_END
 #endif // URBAN_TRAFFIC_VEHICLE_H

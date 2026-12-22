@@ -14,6 +14,8 @@
 
 #include <stddef.h>
 #include "analyzer.h"
+#include "nullability.h"
+ASSUME_NONNULL_BEGIN
 
 /** @name Estruturas de dados */
 /** @{ */
@@ -56,7 +58,7 @@ typedef struct {
  *
  * @return Um ponteiro para a estrutura recém-criada.
  */
-Clock *clock_create(size_t total_workers, ClockTick total_ticks);
+Clock *NULLABLE clock_create(size_t total_workers, ClockTick total_ticks);
 
 
 /**
@@ -67,9 +69,9 @@ Clock *clock_create(size_t total_workers, ClockTick total_ticks);
  * chamada ao final da simulação para evitar vazamento de memória.
  * * @param clock Ponteiro para o relógio que será destruído.
  */
-void clock_destroy(Clock *clock);
+void clock_destroy(Clock *NULLABLE clock);
 
-void *clock_routine(void *args);
+void *NULLABLE clock_routine(void *args);
 
 void clock_start(Clock *clock, ClockDeps *deps);
 
@@ -114,4 +116,5 @@ ClockTick clock_get_tick(const Clock *clock);
  */
 ClockTick clock_get_total_ticks(const Clock *clock);
 
+ASSUME_NONNULL_END
 #endif //URBAN_TRAFFIC_CLOCK_H

@@ -23,6 +23,8 @@
 #include "fleet.h"
 #include "signals.h"
 
+#include "nullability.h"
+ASSUME_NONNULL_BEGIN
 
 /** @name Estruturas de dados */
 /** @{ */
@@ -64,7 +66,7 @@ typedef struct {
  * @param tile_height Altura de cada célula em linhas.
  * @return Ponteiro para a nova instância, ou NULL em caso de falha.
  */
-Renderer *renderer_create(const Map *map, size_t tile_width, size_t tile_height);
+Renderer *NULLABLE renderer_create(const Map *map, size_t tile_width, size_t tile_height);
 
 /**
  * @brief Destrói a instância do renderizador e libera todos os recursos
@@ -72,7 +74,7 @@ Renderer *renderer_create(const Map *map, size_t tile_width, size_t tile_height)
  *
  * @param renderer Ponteiro para o renderizador a ser destruído.
  */
-void renderer_destroy(Renderer *renderer);
+void renderer_destroy(Renderer *NULLABLE renderer);
 
 /**
  * @brief Rotina principal da thread do renderizador.
@@ -90,7 +92,7 @@ void renderer_destroy(Renderer *renderer);
  *             API Pthreads.
  * @return NULL, respeitando a assinatura padrão exigida pela API Pthreads.
  */
-void *renderer_routine(void *args);
+void *NULLABLE renderer_routine(void *args);
 
 void renderer_start(Renderer *renderer, RendererDeps *deps);
 void renderer_join(Renderer *renderer);
@@ -227,4 +229,5 @@ void renderer_load_vehicle_asset_all_directions_from_string(Renderer *renderer, 
  */
 void renderer_load_signals_asset_from_string(Renderer *renderer, TrafficLightColor color, const char *sprite_data);
 
+ASSUME_NONNULL_END
 #endif //URBAN_TRAFFIC_RENDERER_H

@@ -17,6 +17,9 @@
 #include "map.h"
 #include "vehicle.h"
 
+#include "nullability.h"
+ASSUME_NONNULL_BEGIN
+
 /** @name Estruturas de dados */
 /** @{ */
 
@@ -113,7 +116,7 @@ typedef struct {
  *                      controladas por este semáforo.
  * @return Ponteiro para a nova instância, ou NULL em caso de falha.
  */
-Signals *signals_create(const Map *map, int num, const Intersection *intersections);
+Signals *NULLABLE signals_create(const Map *map, int num, const Intersection *intersections);
 
 /**
  * @brief Destrói a instância do semáforo e libera todos os recursos
@@ -121,7 +124,7 @@ Signals *signals_create(const Map *map, int num, const Intersection *intersectio
  *
  * @param signals Ponteiro para o semáforo a ser destruído.
  */
-void signals_destroy(Signals *signals);
+void signals_destroy(Signals *NULLABLE signals);
 
 /**
  * @brief Rotina principal da thread do semáforo, responsável por atualizar
@@ -151,7 +154,7 @@ void signals_destroy(Signals *signals);
  *             Pthreads.
  * @return NULL, respeitando a assinatura padrão exigida pela API Pthreads.
  */
-void *signals_routine(void *args);
+void *NULLABLE signals_routine(void *args);
 
 void signals_start(Signals *signals, SignalsDeps *deps);
 
@@ -188,4 +191,5 @@ const SignalsBuffer *signals_get_last_state(const Signals *signals);
  */
 void signals_swap_buffers(Signals *signals);
 
+ASSUME_NONNULL_END
 #endif // URBAN_TRAFFIC_SIGNALS_H

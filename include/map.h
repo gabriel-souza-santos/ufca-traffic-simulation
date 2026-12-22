@@ -16,6 +16,9 @@
 #include <stddef.h>
 #include <stdbool.h>
 
+#include "nullability.h"
+ASSUME_NONNULL_BEGIN
+
 /** @name Estruturas de dados */
 /** @{ */
 
@@ -80,7 +83,7 @@ typedef struct Map Map;
  * @param file_path Caminho do arquivo de texto contendo a disposição da malha viária.
  * @return Ponteiro para a instância do mapa criado, ou `NULL` em caso de falha de leitura.
  */
-Map *map_create(const char *file_path);
+Map *NULLABLE map_create(const char *file_path);
 
 
 /**
@@ -89,7 +92,7 @@ Map *map_create(const char *file_path);
  *
  * @param map Ponteiro para o mapa que será desalocado.
  */
-void map_destroy(Map *map);
+void map_destroy(Map *NULLABLE map);
 
 
 /**
@@ -187,4 +190,5 @@ bool map_transfer_occupant(const Map *map, MapCoord from, MapCoord to);
  */
 MapCoord map_reserve_spawn_point(const Map *map);
 
+ASSUME_NONNULL_END
 #endif //URBAN_TRAFFIC_MAP_H

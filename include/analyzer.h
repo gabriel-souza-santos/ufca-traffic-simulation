@@ -10,7 +10,9 @@
 #ifndef URBAN_TRAFFIC_ANALYZER_H
 #define URBAN_TRAFFIC_ANALYZER_H
 
+#include "nullability.h"
 #include "map.h"
+ASSUME_NONNULL_BEGIN
 
 /** @name Estruturas de dados */
 /** @{ */
@@ -60,16 +62,16 @@ typedef struct {
  *
  * @return Ponteiro para a nova instância, ou NULL em caso de falha.
  */
-Analyzer *analyzer_create(void);
+Analyzer *NULLABLE analyzer_create(void);
 
 /**
  * @brief Destrói o analisador e libera seus recursos.
  *
  * @param analyzer Ponteiro para o analisador.
  */
-void analyzer_destroy(Analyzer *analyzer);
+void analyzer_destroy(Analyzer *NULLABLE analyzer);
 
-void *analyzer_routine(void *analyzer);
+void *NULLABLE analyzer_routine(void *analyzer);
 
 void analyzer_start(Analyzer *analyzer, const AnalyzerDeps *deps);
 
@@ -119,4 +121,5 @@ RequestStatus analyzer_get_status(const Analyzer *analyzer, int id);
  */
 void analyzer_swap_buffers(Analyzer *analyzer);
 
+ASSUME_NONNULL_END
 #endif //URBAN_TRAFFIC_ANALYZER_H
