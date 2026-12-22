@@ -324,7 +324,7 @@ void signals_destroy(Signals *signals) {
  *
  * @return NULL.
  */
-void *signals_routine(void *args) {
+static void *signals_routine(void *args) {
     RETURN_IF_NULL(args, nullptr);
 
     Signals *signals = (Signals *)args;

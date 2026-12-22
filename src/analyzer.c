@@ -145,7 +145,7 @@ void analyzer_swap_buffers(Analyzer *analyzer) {
     }
 }
 
-void *analyzer_routine(void *args) {
+static void *analyzer_routine(void *args) {
     RETURN_IF_NULL(args, nullptr);
 
     Analyzer *analyzer = (Analyzer*)args;

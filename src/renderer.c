@@ -304,7 +304,7 @@ void renderer_destroy(Renderer *renderer) {
 }
 
 
-void *renderer_routine(void *args) {
+static void *renderer_routine(void *args) {
     RETURN_IF_NULL(args, nullptr);
 
     Renderer *renderer = (Renderer *)args;

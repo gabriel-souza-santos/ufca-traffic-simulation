@@ -136,7 +136,7 @@ ClockTick clock_get_total_ticks(const Clock *clock) {
  * @note O uso de @c while (em vez de @c if) ao redor de @c pthread_cond_wait
  * protege contra despertar repentino (spurious wakeup) de uma thread.
  */
-void *clock_routine(void *args) {
+static void *clock_routine(void *args) {
     RETURN_IF_NULL(args, nullptr);
 
     Clock *clock = (Clock *)args;
