@@ -270,5 +270,5 @@ static void *analyzer_routine(void *args) {
         clock_signal(deps.clock, tick);
     }
 
-    return NULL;
+    return nullptr;
 }
