@@ -19,83 +19,74 @@
 #define URBAN_THREAD_BACKEND_PTHREADS 2
 
 #ifndef __has_include
-#define __has_include(x) 0
+#   define __has_include(x) 0
 #endif
 
 #if defined(URBAN_THREAD_USE_C11) && defined(URBAN_THREAD_USE_PTHREADS)
-#error                                                                         \
-    "Define only one of URBAN_THREAD_USE_C11 and URBAN_THREAD_USE_PTHREADS."
+#   error "Define only one of URBAN_THREAD_USE_C11 and URBAN_THREAD_USE_PTHREADS."
 #elif defined(URBAN_THREAD_USE_C11)
-#if defined(__STDC_NO_THREADS__)
-#error                                                                         \
-    "URBAN_THREAD_USE_C11 was requested, but this implementation does not provide <threads.h>."
-#endif
-#define URBAN_THREAD_BACKEND URBAN_THREAD_BACKEND_C11
+#   if defined(__STDC_NO_THREADS__)
+#       error "URBAN_THREAD_USE_C11 was requested, but this implementation does not provide <threads.h>."
+#   endif
+#   define URBAN_THREAD_BACKEND URBAN_THREAD_BACKEND_C11
 #elif defined(URBAN_THREAD_USE_PTHREADS)
-#define URBAN_THREAD_BACKEND URBAN_THREAD_BACKEND_PTHREADS
-#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L &&              \
-    !defined(__STDC_NO_THREADS__) && __has_include(<threads.h>)
-#define URBAN_THREAD_BACKEND URBAN_THREAD_BACKEND_C11
+#   define URBAN_THREAD_BACKEND URBAN_THREAD_BACKEND_PTHREADS
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L && \
+        !defined(__STDC_NO_THREADS__) && __has_include(<threads.h>)
+#   define URBAN_THREAD_BACKEND URBAN_THREAD_BACKEND_C11
 #elif __has_include(<pthread.h>) || defined(__unix__) || defined(__APPLE__)
-#define URBAN_THREAD_BACKEND URBAN_THREAD_BACKEND_PTHREADS
+#   define URBAN_THREAD_BACKEND URBAN_THREAD_BACKEND_PTHREADS
 #else
-#error                                                                         \
-    "No thread backend available (neither C11 <threads.h> nor <pthread.h>)."
-#endif
+#   error "No thread backend available (neither C11 <threads.h> nor <pthread.h>)."
+#endif /* defined(URBAN_THREAD_USE_C11) && defined(URBAN_THREAD_USE_PTHREADS) */
 
 #if URBAN_THREAD_BACKEND == URBAN_THREAD_BACKEND_C11
-#include <threads.h>
+#   include <threads.h>
 
-#define THREAD_T thrd_t
-#define MUTEX_T  mtx_t
-#define COND_T   cnd_t
+#   define THREAD_T thrd_t
+#   define MUTEX_T  mtx_t
+#   define COND_T   cnd_t
 
-#define THREAD_SUCCESS thrd_success
+#   define THREAD_SUCCESS thrd_success
+#   define THREAD_ROUTINE_RETURN int
 
-#define THREAD_ROUTINE_RETURN int
+#   define THREAD_CREATE(thread, func, arg) thrd_create(thread, func, arg)
+#   define THREAD_JOIN(thread) thrd_join(thread, NULL)
 
-#define THREAD_CREATE(thread, func, arg) thrd_create(thread, func, arg)
-#define THREAD_JOIN(thread) thrd_join(thread, NULL)
+#   define MUTEX_INIT(mutex) mtx_init(mutex, mtx_plain)
+#   define MUTEX_DESTROY(mutex) mtx_destroy(mutex)
+#   define MUTEX_LOCK(mutex) mtx_lock(mutex)
+#   define MUTEX_UNLOCK(mutex) mtx_unlock(mutex)
 
-#define MUTEX_INIT(mutex) mtx_init(mutex, mtx_plain)
-#define MUTEX_DESTROY(mutex) mtx_destroy(mutex)
-
-#define MUTEX_LOCK(mutex) mtx_lock(mutex)
-#define MUTEX_UNLOCK(mutex) mtx_unlock(mutex)
-
-#define COND_INIT(cond) cnd_init(cond)
-#define COND_DESTROY(cond) cnd_destroy(cond)
-
-#define COND_WAIT(cond, mutex) cnd_wait(cond, mutex)
-#define COND_SIGNAL(cond) cnd_signal(cond)
-#define COND_BROADCAST(cond) cnd_broadcast(cond)
+#   define COND_INIT(cond) cnd_init(cond)
+#   define COND_DESTROY(cond) cnd_destroy(cond)
+#   define COND_WAIT(cond, mutex) cnd_wait(cond, mutex)
+#   define COND_SIGNAL(cond) cnd_signal(cond)
+#   define COND_BROADCAST(cond) cnd_broadcast(cond)
 
 #else /* URBAN_THREAD_BACKEND_PTHREADS */
-#include <pthread.h>
+#   include <pthread.h>
 
-#define THREAD_T pthread_t
-#define MUTEX_T  pthread_mutex_t
-#define COND_T   pthread_cond_t
+#   define THREAD_T pthread_t
+#   define MUTEX_T  pthread_mutex_t
+#   define COND_T   pthread_cond_t
 
-#define THREAD_SUCCESS 0
+#   define THREAD_SUCCESS 0
+#   define THREAD_ROUTINE_RETURN void*
 
-#define THREAD_ROUTINE_RETURN void*
+#   define THREAD_CREATE(thread, func, arg) pthread_create(thread, NULL, func, arg)
+#   define THREAD_JOIN(thread) pthread_join(thread, NULL)
 
-#define THREAD_CREATE(thread, func, arg) pthread_create(thread, NULL, func, arg)
-#define THREAD_JOIN(thread) pthread_join(thread, NULL)
+#   define MUTEX_INIT(mutex) pthread_mutex_init(mutex, NULL)
+#   define MUTEX_DESTROY(mutex) pthread_mutex_destroy(mutex)
+#   define MUTEX_LOCK(mutex) pthread_mutex_lock(mutex)
+#   define MUTEX_UNLOCK(mutex) pthread_mutex_unlock(mutex)
 
-#define MUTEX_INIT(mutex) pthread_mutex_init(mutex, NULL)
-#define MUTEX_DESTROY(mutex) pthread_mutex_destroy(mutex)
-
-#define MUTEX_LOCK(mutex) pthread_mutex_lock(mutex)
-#define MUTEX_UNLOCK(mutex) pthread_mutex_unlock(mutex)
-
-#define COND_INIT(cond) pthread_cond_init(cond, NULL)
-#define COND_DESTROY(cond) pthread_cond_destroy(cond)
-
-#define COND_WAIT(cond, mutex) pthread_cond_wait(cond, mutex)
-#define COND_SIGNAL(cond) pthread_cond_signal(cond)
-#define COND_BROADCAST(cond) pthread_cond_broadcast(cond)
+#   define COND_INIT(cond) pthread_cond_init(cond, NULL)
+#   define COND_DESTROY(cond) pthread_cond_destroy(cond)
+#   define COND_WAIT(cond, mutex) pthread_cond_wait(cond, mutex)
+#   define COND_SIGNAL(cond) pthread_cond_signal(cond)
+#   define COND_BROADCAST(cond) pthread_cond_broadcast(cond)
 #endif
 
 /* ========================================================================
