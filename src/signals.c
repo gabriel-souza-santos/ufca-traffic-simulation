@@ -466,11 +466,6 @@ void signals_swap_buffers(Signals *signals) {
  *         erro.
  */
 const SignalsBuffer *signals_get_last_state(const Signals *signals) {
-    if (!signals) {
-        LOG("Error: parameter 'signals' cannot be NULL.");
-        return NULL;
-    }
-
     return &signals->buffers[1 - signals->active_buffer];
 }
 

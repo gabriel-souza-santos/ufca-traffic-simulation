@@ -266,7 +266,6 @@ RequestStatus analyzer_get_status(const Analyzer *analyzer, int id) {
 }
 
 const MovementRequest *analyzer_get_previous_requests(const Analyzer *analyzer) {
-    RETURN_IF_NULL(analyzer, NULL);
     const int inactive = 1 - analyzer->active_request;
     return analyzer->requests[inactive];
 }
