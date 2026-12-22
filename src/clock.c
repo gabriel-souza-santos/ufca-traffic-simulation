@@ -49,16 +49,16 @@ struct Clock {
 Clock *clock_create(size_t total_workers, ClockTick total_ticks) {
     if (total_workers == 0) {
         LOG("Error: parameter 'total_workers' cannot be zero.");
-        return NULL;
+        return nullptr;
     }
 
     if (total_ticks == 0) {
         LOG("Error: parameter 'total_ticks' cannot be zero.");
-        return NULL;
+        return nullptr;
     }
 
     Clock *clock = malloc(sizeof(Clock));
-    RETURN_IF_ALLOC_FAIL(clock, NULL);
+    RETURN_IF_ALLOC_FAIL(clock, nullptr);
 
     clock->mutex = mutex_create();
     GOTO_IF_ALLOC_FAIL(clock->mutex, cleanup);
@@ -83,7 +83,7 @@ Clock *clock_create(size_t total_workers, ClockTick total_ticks) {
 
     cleanup:
         clock_destroy(clock);
-        return NULL;
+        return nullptr;
 }
 
 
@@ -137,13 +137,13 @@ ClockTick clock_get_total_ticks(const Clock *clock) {
  * protege contra despertar repentino (spurious wakeup) de uma thread.
  */
 void *clock_routine(void *args) {
-    RETURN_IF_NULL(args, NULL);
+    RETURN_IF_NULL(args, nullptr);
 
     Clock *clock = (Clock *)args;
     const ClockDeps deps = clock->deps;
 
-    RETURN_IF_NULL(deps.analyzer, NULL);
-    RETURN_IF_NULL(deps.signals, NULL);
+    RETURN_IF_NULL(deps.analyzer, nullptr);
+    RETURN_IF_NULL(deps.signals, nullptr);
 
     for (ClockTick t = 0; t < clock->total_ticks; t++) {
         LOCK (clock->mutex) {
@@ -166,7 +166,7 @@ void *clock_routine(void *args) {
         nanosleep(&sleep_time, NULL);
     }
 
-    return NULL;
+    return nullptr;
 }
 
 
