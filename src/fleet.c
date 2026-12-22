@@ -93,21 +93,21 @@ static void refresh_priority_locked(Fleet *fleet) {
  * movimento e atualiza o estado global sob o mutex da frota.
  */
 static void *fleet_vehicle_routine(void *args) {
-    RETURN_IF_NULL(args, NULL);
+    RETURN_IF_NULL(args, nullptr);
 
     VehicleContext *ctx = args;
 
-    RETURN_IF_NULL(ctx->fleet, NULL);
-    RETURN_IF_NULL(ctx->vehicle, NULL);
+    RETURN_IF_NULL(ctx->fleet, nullptr);
+    RETURN_IF_NULL(ctx->vehicle, nullptr);
 
     Fleet *fleet = ctx->fleet;
     Vehicle *vehicle = ctx->vehicle;
     const FleetDeps deps = fleet->deps;
 
-    RETURN_IF_NULL(deps.clock, NULL);
-    RETURN_IF_NULL(deps.analyzer, NULL);
-    RETURN_IF_NULL(deps.map, NULL);
-    RETURN_IF_NULL(deps.signals, NULL);
+    RETURN_IF_NULL(deps.clock, nullptr);
+    RETURN_IF_NULL(deps.analyzer, nullptr);
+    RETURN_IF_NULL(deps.map, nullptr);
+    RETURN_IF_NULL(deps.signals, nullptr);
 
     const int id = vehicle_get_id(vehicle);
     const bool is_ambulance = vehicle_get_type(vehicle) == AMBULANCE;
@@ -137,7 +137,7 @@ static void *fleet_vehicle_routine(void *args) {
         clock_signal(deps.clock, current_tick);
     }
 
-    return NULL;
+    return nullptr;
 }
 
 /*
@@ -147,15 +147,15 @@ static void *fleet_vehicle_routine(void *args) {
  */
 
 Fleet *fleet_create(const Map *map, const size_t vehicle_count) {
-    RETURN_IF_NULL(map, NULL);
+    RETURN_IF_NULL(map, nullptr);
 
     if (vehicle_count == 0) {
         LOG("Error: 'vehicle_count' cannot be 0.");
-        return NULL;
+        return nullptr;
     }
 
     Fleet *fleet = calloc(1, sizeof *fleet);
-    RETURN_IF_ALLOC_FAIL(fleet, NULL);
+    RETURN_IF_ALLOC_FAIL(fleet, nullptr);
 
     fleet->deps = (FleetDeps){0}; // Será preenchida em fleet_start
     fleet->priority_coord = NULL_COORD;
@@ -178,7 +178,7 @@ Fleet *fleet_create(const Map *map, const size_t vehicle_count) {
         if (!vehicle) {
             LOG("Error: failed to create vehicle %zu.", i);
             fleet_destroy(fleet);
-            return NULL;
+            return nullptr;
         }
 
         fleet->vehicles[i] = vehicle;
@@ -197,7 +197,7 @@ Fleet *fleet_create(const Map *map, const size_t vehicle_count) {
 
     cleanup:
         fleet_destroy(fleet);
-        return NULL;
+        return nullptr;
 }
 
 void fleet_start(Fleet *fleet, FleetDeps *deps) {
@@ -229,9 +229,9 @@ void fleet_join(Fleet *fleet) {
     }
 
     for (size_t i = 0; i < fleet->count; i++) {
-        thread_join(fleet->threads[i], NULL);
+        thread_join(fleet->threads[i], nullptr);
         thread_destroy(fleet->threads[i]);
-        fleet->threads[i] = NULL;
+        fleet->threads[i] = nullptr;
     }
 
     fleet->running = false;
