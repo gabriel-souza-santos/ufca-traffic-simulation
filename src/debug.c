@@ -11,7 +11,7 @@
 
 
 
-static FILE *log_target = NULL;
+static FILE *log_target = nullptr;
 
 /**
  * @internal
@@ -34,7 +34,7 @@ void debug_log_init(const char *file_name) {
 void debug_log_close(void) {
     if (log_target) {
         fclose(log_target);
-        log_target = NULL;
+        log_target = nullptr;
     }
 }
 
