@@ -94,14 +94,14 @@ static uint8_t *load_asset_from_file(const char *file_name, const size_t tile_wi
     FILE *file = fopen(file_name, "r");
     if (!file) {
         LOG("Error: failed to open file '%s'.", file_name);
-        return NULL;
+        return nullptr;
     }
 
     uint8_t *buffer = malloc(asset_size);
     if (!buffer) {
         LOG("Error: failed to allocate memory for 'buffer'.'");
         fclose(file);
-        return NULL;
+        return nullptr;
     }
 
     /* Inicializa tudo com espaços para garantir fundos limpos */
@@ -150,7 +150,7 @@ static uint8_t *load_asset_from_string(const char *sprite_data, const size_t til
     uint8_t *buffer = malloc(asset_size);
     if (!buffer) {
         LOG("Error: failed to allocate memory for 'buffer' in string loader.");
-        return NULL;
+        return nullptr;
     }
 
     /* Inicializa tudo com espaços para garantir fundos limpos */
@@ -239,20 +239,20 @@ static const uint8_t *renderer_get_vehicle_asset(const Renderer *renderer, const
  * ============================================================================ */
 
 Renderer *renderer_create(const Map *map, const size_t tile_width, const size_t tile_height) {
-    RETURN_IF_NULL(map, NULL);
+    RETURN_IF_NULL(map, nullptr);
 
     if (tile_width == 0) {
         LOG("Error: 'tile_width' cannot be 0.");
-        return NULL;
+        return nullptr;
     }
 
     if (tile_height == 0) {
         LOG("Error: 'tile_height' cannot be 0.");
-        return NULL;
+        return nullptr;
     }
 
     Renderer *renderer = malloc(sizeof(Renderer));
-    RETURN_IF_ALLOC_FAIL(renderer, NULL);
+    RETURN_IF_ALLOC_FAIL(renderer, nullptr);
 
     renderer->tile_width  = tile_width;
     renderer->tile_height = tile_height;
@@ -277,7 +277,7 @@ Renderer *renderer_create(const Map *map, const size_t tile_width, const size_t 
 
     cleanup:
         renderer_destroy(renderer);
-        return NULL;
+        return nullptr;
 }
 
 void renderer_destroy(Renderer *renderer) {
@@ -305,15 +305,15 @@ void renderer_destroy(Renderer *renderer) {
 
 
 void *renderer_routine(void *args) {
-    RETURN_IF_NULL(args, NULL);
+    RETURN_IF_NULL(args, nullptr);
 
     Renderer *renderer = (Renderer *)args;
     const RendererDeps deps = renderer->deps;
 
-    RETURN_IF_NULL(deps.clock, NULL);
-    RETURN_IF_NULL(deps.map, NULL);
-    RETURN_IF_NULL(deps.fleet, NULL);
-    RETURN_IF_NULL(deps.signals, NULL);
+    RETURN_IF_NULL(deps.clock, nullptr);
+    RETURN_IF_NULL(deps.map, nullptr);
+    RETURN_IF_NULL(deps.fleet, nullptr);
+    RETURN_IF_NULL(deps.signals, nullptr);
 
     const size_t map_width  = map_get_width(deps.map);
     const size_t map_height = map_get_height(deps.map);
@@ -333,9 +333,10 @@ void *renderer_routine(void *args) {
                 const TileType type = map_get_tile_type(deps.map, position);
                 const int index = tile_type_to_index(type);
 
-                const uint8_t *asset = index >= 0 && renderer->tile_assets[index]
-                    ? renderer->tile_assets[index]
-                    : NULL;
+                const uint8_t *asset =
+                    index >= 0 && renderer->tile_assets[index]
+                        ? renderer->tile_assets[index]
+                        : nullptr;
 
                 renderer_write_tile(renderer, x, y, asset);
             }
@@ -352,9 +353,9 @@ void *renderer_routine(void *args) {
                 const SignalsSnapshot snapshot = light_state->lights[i];
                 const int light_index = traffic_light_color_to_index(snapshot.color);
 
-                const uint8_t *light_asset = light_index >= 0
-                    ? renderer->signals_assets[light_index]
-                    : NULL;
+                const uint8_t *light_asset =
+                    light_index >= 0 ? renderer->signals_assets[light_index]
+                                     : nullptr;
 
                 /* Só sobrescreve o tile se houver um asset de fato
                  * carregado para essa cor. Caso contrário, mantemos o
@@ -403,7 +404,7 @@ void *renderer_routine(void *args) {
         clock_signal(deps.clock, current_tick);
     }
 
-    return NULL;
+    return nullptr;
 }
 
 void renderer_start(Renderer *renderer, RendererDeps *deps) {
