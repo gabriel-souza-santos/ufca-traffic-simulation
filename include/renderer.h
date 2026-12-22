@@ -76,25 +76,8 @@ Renderer *NULLABLE renderer_create(const Map *map, size_t tile_width, size_t til
  */
 void renderer_destroy(Renderer *NULLABLE renderer);
 
-/**
- * @brief Rotina principal da thread do renderizador.
- *
- * A cada tick do relógio, lê o estado atual do mapa e dos veículos
- * fornecidos em @c RendererArgs e atualiza a exibição no terminal,
- * compondo cada célula com o asset correspondente ao seu tipo e estado.
- *
- * @note A thread bloqueia sem busy-waiting entre ticks, sincronizada
- *       via @c clock_signal.
- * @note Cells sem asset carregado são renderizadas como blocos de espaços
- *       em branco com as dimensões configuradas em @c renderer_create.
- *
- * @param renderer_args Ponteiro para @c RendererArgs, passado como @c void* pela
- *             API Pthreads.
- * @return NULL, respeitando a assinatura padrão exigida pela API Pthreads.
- */
-void *NULLABLE renderer_routine(void *args);
-
 void renderer_start(Renderer *renderer, RendererDeps *deps);
+
 void renderer_join(Renderer *renderer);
 
 /**

@@ -71,8 +71,6 @@ Clock *NULLABLE clock_create(size_t total_workers, ClockTick total_ticks);
  */
 void clock_destroy(Clock *NULLABLE clock);
 
-void *NULLABLE clock_routine(void *args);
-
 void clock_start(Clock *clock, ClockDeps *deps);
 
 void clock_join(Clock *clock);

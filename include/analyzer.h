@@ -71,8 +71,6 @@ Analyzer *NULLABLE analyzer_create(void);
  */
 void analyzer_destroy(Analyzer *NULLABLE analyzer);
 
-void *NULLABLE analyzer_routine(void *analyzer);
-
 void analyzer_start(Analyzer *analyzer, const AnalyzerDeps *deps);
 
 void analyzer_join(Analyzer *analyzer);

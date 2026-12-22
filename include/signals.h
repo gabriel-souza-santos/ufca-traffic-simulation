@@ -126,36 +126,6 @@ Signals *NULLABLE signals_create(const Map *map, int num, const Intersection *in
  */
 void signals_destroy(Signals *NULLABLE signals);
 
-/**
- * @brief Rotina principal da thread do semáforo, responsável por atualizar
- *        o estado das luzes a cada tick do relógio.
- *
- * A cada tick, esta função: consulta a coordenada de prioridade da
- * ambulância via o módulo de veículos; determina o estado alvo de cada
- * luz com base nessa prioridade ou na lógica de alternância padrão; e
- * aplica as transições de estado respeitando a passagem obrigatória por
- * YELLOW.
- *
- * @par Prioridade da ambulância
- * A coordenada de prioridade pode ter três formas:
- * - Ambos os valores inválidos (NULL_COORD): sem prioridade ativa,
- *   alternância normal.
- * - Apenas @c x válido: todos os pontos de espera com o mesmo @c x
- *   recebem verde; os demais recebem vermelho.
- * - Apenas @c y válido: todos os pontos de espera com o mesmo @c y
- *   recebem verde; os demais recebem vermelho.
- *
- * @note A atualização ocorre no máximo uma vez por tick; a thread bloqueia
- *       sem busy-waiting até o próximo tick via clock_signal.
- * @note Nenhuma transição direta RED → GREEN é realizada; YELLOW é sempre
- *       o estado intermediário, inclusive em situações de prioridade.
- *
- * @param args Ponteiro para SignalsArgs, passado como void* pela API
- *             Pthreads.
- * @return NULL, respeitando a assinatura padrão exigida pela API Pthreads.
- */
-void *NULLABLE signals_routine(void *args);
-
 void signals_start(Signals *signals, SignalsDeps *deps);
 
 void signals_join(Signals *signals);
